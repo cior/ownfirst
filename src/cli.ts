@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import { loadPlatforms,guide,audit,html,checkLinks } from './core.js';
+const help=`ownfirst list
+ownfirst generate --platforms ga4,gtm --client NAME --agency NAME --format md|html --out FILE
+ownfirst audit --format md|json|csv
+ownfirst validate [--check-links]
+
+Offline by default. Guidance is a starting point; confirm platform permissions for the actual work.`;
+async function main(args:string[]):Promise<number>{
+ const [command,...rest]=args;if(!command || command==='--help'){console.log(help);return 0;}
+ const flags:Record<string,string|boolean>={};for(let i=0;i<rest.length;i++){const key=rest[i]!;if(!key.startsWith('--')||Object.hasOwn(flags,key))throw new Error(`Unexpected or repeated argument: ${key}`);if(key==='--check-links'){flags[key]=true;continue;}const val=rest[++i];if(!val||val.startsWith('--'))throw new Error(`Missing value for ${key}`);flags[key]=val;}
+ const allowed:Record<string,string[]>={list:[],generate:['--platforms','--client','--agency','--format','--out'],audit:['--format'],validate:['--check-links']};if(!allowed[command])throw new Error(`Unknown command: ${command}`);for(const key of Object.keys(flags))if(!allowed[command]!.includes(key))throw new Error(`Unknown option for ${command}: ${key}`);
+ const ps=loadPlatforms();
+ if(command==='list'){for(const p of ps)console.log(`${p.id}\t${p.name}\t${p.sources.map(s=>`${s.verification_status}:${s.last_verified??'not checked'}`).join(', ')}`);return 0;}
+ if(command==='audit'){const format=flags['--format']??'md';if(typeof format!=='string'||!['md','json','csv'].includes(format))throw new Error('audit format must be md, json, or csv');process.stdout.write(audit(format as 'md'|'json'|'csv'));return 0;}
+ if(command==='validate'){console.log(`Validated ${ps.length} platform files against schema.`);if(flags['--check-links']){const results=await checkLinks(ps);for(const r of results)console.log(`${r.ok?'OK':'CHECK'} ${r.url}: ${r.detail}`);return results.some(r=>!r.ok)?1:0;}return 0;}
+ const requireString=(flag:string):string=>{const v=flags[flag];if(typeof v!=='string'||!v.trim())throw new Error(`Missing ${flag}`);return v;};
+ const ids=requireString('--platforms').split(',');if(ids.some(x=>!x)||new Set(ids).size!==ids.length)throw new Error('Platform ids must be nonempty and unique');const selected=ids.map(id=>{const p=ps.find(x=>x.id===id);if(!p)throw new Error(`Unknown platform: ${id}`);return p;});
+ const client=requireString('--client'),agency=requireString('--agency'),format=requireString('--format'),output=requireString('--out');if(!['md','html'].includes(format))throw new Error('generate format must be md or html');const rendered=guide(selected,client,agency);fs.writeFileSync(output,format==='html'?html(rendered):rendered,{encoding:'utf8',flag:'wx',mode:0o600});console.log(`Wrote ${output}`);return 0;
+}
+main(process.argv.slice(2)).then(code=>{process.exitCode=code;}).catch((e:unknown)=>{console.error(`ownfirst: ${e instanceof Error?e.message:'unknown error'}`);process.exitCode=2;});

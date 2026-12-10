@@ -1,0 +1,33 @@
+{
+  "id": "business-profile",
+  "name": "Google Business Profile",
+  "role": "Manager is a possible role for routine profile work; confirm its broad capabilities fit the assignment.",
+  "avoid": "Avoid Owner or primary ownership for a temporary agency unless explicitly required.",
+  "client_owns": "A client-controlled primary owner and recovery access.",
+  "client_steps": [
+    "Review the agreed work and request only the access needed for those tasks.",
+    "Use individual invitations where the provider supports them; never share passwords.",
+    "Confirm the invitation and scope against the provider\u2019s current documentation."
+  ],
+  "check_owner": [
+    "Client confirms that a client-controlled account has the highest ownership or administrative access available.",
+    "Client checks billing, recovery methods, and a second authorized recovery contact where supported."
+  ],
+  "offboarding": [
+    "List direct, inherited, partner, and integration access; revoke those no longer required.",
+    "Client checks recovery options and confirms the agency can no longer access the relevant assets."
+  ],
+  "red_flags": [
+    "An agency is the sole administrator or controls recovery without the client.",
+    "The requested permissions exceed the agreed work or a shared password is requested."
+  ],
+  "sources": [
+    {
+      "url": "https://support.google.com/business/answer/3403100?hl=en-11",
+      "title": "Manage your Business Profile owners and managers",
+      "last_verified": "2026-12-09",
+      "verification_status": "verified",
+      "notes": "Manager can change substantial business information; this is not read-only access."
+    }
+  ]
+}

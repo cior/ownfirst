@@ -1,0 +1,40 @@
+{
+  "id": "cms",
+  "name": "CMS: WordPress and Webflow",
+  "role": "For WordPress content work, consider Editor where its capabilities fit; for Webflow choose a site role for the task.",
+  "avoid": "Avoid WordPress Administrator or Webflow Workspace Admin when a narrower role is sufficient.",
+  "client_owns": "A client-controlled administrative account, billing, hosting and backups.",
+  "client_steps": [
+    "Review the agreed work and request only the access needed for those tasks.",
+    "Use individual invitations where the provider supports them; never share passwords.",
+    "Confirm the invitation and scope against the provider\u2019s current documentation."
+  ],
+  "check_owner": [
+    "Client confirms that a client-controlled account has the highest ownership or administrative access available.",
+    "Client checks billing, recovery methods, and a second authorized recovery contact where supported."
+  ],
+  "offboarding": [
+    "List direct, inherited, partner, and integration access; revoke those no longer required.",
+    "Client checks recovery options and confirms the agency can no longer access the relevant assets."
+  ],
+  "red_flags": [
+    "An agency is the sole administrator or controls recovery without the client.",
+    "The requested permissions exceed the agreed work or a shared password is requested."
+  ],
+  "sources": [
+    {
+      "url": "https://wordpress.org/documentation/article/roles-and-capabilities/",
+      "title": "WordPress roles and capabilities",
+      "last_verified": "2026-12-09",
+      "verification_status": "verified",
+      "notes": "WordPress roles are documented; Webflow roles and plan limitations require separate verification for each task."
+    },
+    {
+      "url": "https://help.webflow.com/hc/en-us/articles/41015796747667-Site-roles-and-permissions",
+      "title": "Webflow site roles and permissions",
+      "last_verified": "2026-12-09",
+      "verification_status": "verified",
+      "notes": "Site roles and publishing controls can depend on plan and workspace role."
+    }
+  ]
+}

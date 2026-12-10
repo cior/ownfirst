@@ -1,0 +1,33 @@
+{
+  "id": "gtm",
+  "name": "Google Tag Manager",
+  "role": "Start with container Read for review; Edit, Approve, or Publish only if the work requires it.",
+  "avoid": "Avoid account-level administrator and container Publish unless specifically required.",
+  "client_owns": "A client-controlled Tag Manager account administrator and the relevant containers.",
+  "client_steps": [
+    "Review the agreed work and request only the access needed for those tasks.",
+    "Use individual invitations where the provider supports them; never share passwords.",
+    "Confirm the invitation and scope against the provider’s current documentation."
+  ],
+  "check_owner": [
+    "Client confirms that a client-controlled account has the highest ownership or administrative access available.",
+    "Client checks billing, recovery methods, and a second authorized recovery contact where supported."
+  ],
+  "offboarding": [
+    "List direct, inherited, partner, and integration access; revoke those no longer required.",
+    "Client checks recovery options and confirms the agency can no longer access the relevant assets."
+  ],
+  "red_flags": [
+    "An agency is the sole administrator or controls recovery without the client.",
+    "The requested permissions exceed the agreed work or a shared password is requested."
+  ],
+  "sources": [
+    {
+      "url": "https://support.google.com/tagmanager/answer/6107011",
+      "title": "Managing users and permissions",
+      "last_verified": "2026-12-09",
+      "verification_status": "verified",
+      "notes": "Read, Edit, Approve and Publish describe progressively different container capabilities."
+    }
+  ]
+}

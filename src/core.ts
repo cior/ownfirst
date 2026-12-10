@@ -1,0 +1,46 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Ajv from 'ajv';
+
+export interface Source {url:string;title:string;last_verified:string|null;verification_status:'verified'|'unverified';notes:string}
+export interface Platform {id:string;name:string;role:string;avoid:string;client_owns:string;client_steps:string[];check_owner:string[];offboarding:string[];red_flags:string[];sources:Source[]}
+const base=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../platforms');
+const schema=JSON.parse(fs.readFileSync(path.join(base,'schema.json'),'utf8'));
+const AjvConstructor = Ajv as unknown as new (options?: object) => {compile(schema:object):(data:unknown)=>boolean};
+const check=new AjvConstructor({allErrors:true}).compile(schema);
+export function loadPlatforms():Platform[] {
+  const names=fs.readdirSync(base).filter(n=>n.endsWith('.json')&&n!=='schema.json').sort();
+  return names.map(name=>{ const data:unknown=JSON.parse(fs.readFileSync(path.join(base,name),'utf8')); if(!check(data)) throw new Error(`Invalid platform data: ${name}`); const p=data as Platform; if(name!==`${p.id}.json`) throw new Error(`Platform id mismatch: ${name}`); for(const s of p.sources){const u=new URL(s.url);if(u.protocol!=='https:' || u.username || u.password) throw new Error(`Invalid source URL in ${name}`);if(s.verification_status==='verified'&&!s.last_verified) throw new Error(`Missing verification date: ${name}`);}return p;});
+}
+export const auditItems=[
+ {area:'Ownership',check:'Identify the client-controlled owner or highest administrative account for each asset.'},
+ {area:'Billing',check:'Record who controls billing, payment method, renewal, and subscriptions.'},
+ {area:'Access',check:'Record direct, inherited, partner, service and integration access and its scope.'},
+ {area:'Security',check:'Confirm MFA, recovery methods and an authorized backup contact where supported.'},
+ {area:'Offboarding',check:'List how to revoke agency access and confirm client access continues afterward.'},
+ {area:'Evidence',check:'Record the reviewer, review date, and follow-up owner; do not collect passwords or tokens.'}
+];
+export function safeText(s:string):string {return s.replace(/[\r\n\t]+/g,' ').trim();}
+export function markdownEscape(s:string):string{return safeText(s).replace(/([\\`*_{}\[\]<>#!|])/g,'\\$1');}
+export function guide(ps:Platform[],client:string,agency:string):string {
+ const out=[`# Access guide: ${markdownEscape(client)}`,`Prepared for ${markdownEscape(client)} by ${markdownEscape(agency)}.`, '', 'Use this as a checklist, not proof of account ownership or a substitute for current provider documentation. Choose permissions based on the actual tasks. Never send passwords, recovery codes, or tokens.', ''];
+ for(const p of ps){out.push(`## ${p.name}`,...(p.sources.some(s=>s.verification_status==='unverified') ? ['**UNVERIFIED GUIDANCE:** One or more sources could not be independently checked. Confirm this platform’s current documentation before use.'] : []),`- Starting access: ${p.role}`,`- Avoid unless necessary: ${p.avoid}`,`- Client controls: ${p.client_owns}`,'','### Client steps',...p.client_steps.map(s=>`- ${s}`),'','### Check ownership',...p.check_owner.map(s=>`- ${s}`),'','### Offboarding',...p.offboarding.map(s=>`- ${s}`),'','### Red flags',...p.red_flags.map(s=>`- ${s}`),'','### Sources',...p.sources.map(s=>`- ${s.title}: ${s.url} (${s.verification_status}; ${s.last_verified??'not checked'}). ${s.notes}`),'');}
+ out.push('## Day-one ownership audit',...auditItems.map(a=>`- [ ] **${a.area}:** ${a.check}`),'');return out.join('\n');
+}
+export function audit(format:'md'|'json'|'csv'):string {
+ if(format==='json')return JSON.stringify({version:1,items:auditItems},null,2)+'\n';
+ if(format==='csv'){const csv=(s:string)=>'"'+(/^\s*[=+\-@]/.test(s)?"'"+s:s).replace(/"/g,'""')+'"';return ['area,check',...auditItems.map(a=>`${csv(a.area)},${csv(a.check)}`)].join('\n')+'\n';}
+ return '# Day-one ownership audit\n\n'+auditItems.map(a=>`- [ ] **${a.area}:** ${a.check}`).join('\n')+'\n';
+}
+export function html(markdown:string):string {
+ const esc=(s:string)=>s.replace(/\\([\\`*_{}\[\]<>#!|])/g,'$1').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+ const body=markdown.split('\n').map(line=>{if(line.startsWith('### '))return `<h3>${esc(line.slice(4))}</h3>`;if(line.startsWith('## '))return `<h2>${esc(line.slice(3))}</h2>`;if(line.startsWith('# '))return `<h1>${esc(line.slice(2))}</h1>`;if(line.startsWith('- '))return `<p>${esc(line)}</p>`;return line?`<p>${esc(line)}</p>`:'';}).join('\n');
+ return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Access guide</title></head><body>${body}</body></html>\n`;
+}
+const allowed=new Set(['support.google.com','www.facebook.com','www.icann.org','www.cisa.gov','wordpress.org','help.webflow.com','vercel.com','developers.cloudflare.com']);
+export async function checkLinks(ps:Platform[],fetcher:typeof fetch=fetch):Promise<{url:string;ok:boolean;detail:string}[]> {
+ const urls=[...new Set(ps.flatMap(p=>p.sources.map(s=>s.url)))];const results=[];
+ for(const url of urls){const u=new URL(url);if(u.protocol!=='https:' || !allowed.has(u.hostname)||u.port||u.username||u.password){results.push({url,ok:false,detail:'host not allowed'});continue;}try{const res=await fetcher(url,{method:'HEAD',redirect:'manual',signal:AbortSignal.timeout(8000)});results.push({url,ok:res.ok,detail:`HTTP ${res.status}${res.status>=300&&res.status<400?' (redirect not followed)':''}`});}catch{results.push({url,ok:false,detail:'request failed or timed out'});}}
+ return results;
+}

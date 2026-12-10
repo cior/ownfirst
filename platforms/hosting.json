@@ -1,0 +1,47 @@
+{
+  "id": "hosting",
+  "name": "Hosting",
+  "role": "Use a provider-specific scoped user or role; confirm its current permissions before access.",
+  "avoid": "Avoid account owner, billing, root or all-project access unless necessary and explicitly approved.",
+  "client_owns": "Hosting account, billing, service inventory, backups and recovery.",
+  "client_steps": [
+    "Review the agreed work and request only the access needed for those tasks.",
+    "Use individual invitations where the provider supports them; never share passwords.",
+    "Confirm the invitation and scope against the provider\u2019s current documentation."
+  ],
+  "check_owner": [
+    "Client confirms that a client-controlled account has the highest ownership or administrative access available.",
+    "Client checks billing, recovery methods, and a second authorized recovery contact where supported."
+  ],
+  "offboarding": [
+    "List direct, inherited, partner, and integration access; revoke those no longer required.",
+    "Client checks recovery options and confirms the agency can no longer access the relevant assets."
+  ],
+  "red_flags": [
+    "An agency is the sole administrator or controls recovery without the client.",
+    "The requested permissions exceed the agreed work or a shared password is requested."
+  ],
+  "sources": [
+    {
+      "url": "https://www.cisa.gov/secure-our-world/use-strong-passwords",
+      "title": "CISA security guidance",
+      "last_verified": null,
+      "verification_status": "unverified",
+      "notes": "Hosting is not one platform; provider-specific roles, UI and this source have not been verified for hosting."
+    },
+    {
+      "url": "https://vercel.com/docs/rbac/managing-team-members",
+      "title": "Vercel managing team members",
+      "last_verified": "2026-12-09",
+      "verification_status": "verified",
+      "notes": "Team and project role availability depends on plan; consult current access controls."
+    },
+    {
+      "url": "https://developers.cloudflare.com/fundamentals/manage-members/",
+      "title": "Cloudflare members and permissions",
+      "last_verified": "2026-12-09",
+      "verification_status": "verified",
+      "notes": "Cloudflare describes permissions by actor, role, and scope; not a universal hosting role."
+    }
+  ]
+}

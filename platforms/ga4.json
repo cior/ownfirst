@@ -1,0 +1,33 @@
+{
+  "id": "ga4",
+  "name": "Google Analytics 4",
+  "role": "Start with Viewer for viewing; select Analyst, Marketer, or Editor only if the specific tasks need it.",
+  "avoid": "Avoid Administrator unless user management is explicitly required.",
+  "client_owns": "A client-controlled account with Administrator access and control of the business account.",
+  "client_steps": [
+    "Review the agreed work and request only the access needed for those tasks.",
+    "Use individual invitations where the provider supports them; never share passwords.",
+    "Confirm the invitation and scope against the provider’s current documentation."
+  ],
+  "check_owner": [
+    "Client confirms that a client-controlled account has the highest ownership or administrative access available.",
+    "Client checks billing, recovery methods, and a second authorized recovery contact where supported."
+  ],
+  "offboarding": [
+    "List direct, inherited, partner, and integration access; revoke those no longer required.",
+    "Client checks recovery options and confirms the agency can no longer access the relevant assets."
+  ],
+  "red_flags": [
+    "An agency is the sole administrator or controls recovery without the client.",
+    "The requested permissions exceed the agreed work or a shared password is requested."
+  ],
+  "sources": [
+    {
+      "url": "https://support.google.com/analytics/answer/9305587",
+      "title": "Google Analytics access and data restrictions",
+      "last_verified": "2026-12-09",
+      "verification_status": "verified",
+      "notes": "Role capabilities documented; exact least privilege depends on tasks and inherited roles."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type Platform, safeText, markdownEscape, guide, auditItems, clientMessage, html } from './core.js';
+
+const assets = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
+/** Produce a fully offline document. Data is encoded for safe embedding in a script element. */
+export function buildUi(platforms: Platform[]): string {
+  const payload = JSON.stringify({platforms, auditItems}).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  const css = fs.readFileSync(path.join(assets, 'style.css'), 'utf8');
+  const js = fs.readFileSync(path.join(assets, 'app.js'), 'utf8');
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>ownfirst — client access guide</title><style>${css}</style></head>
+<body><main class="shell">
+<header class="masthead"><div class="wordmark"><span class="mark" aria-hidden="true">↗</span> ownfirst<span class="period">.</span></div><div class="badge"><span aria-hidden="true">●</span> WORKS OFFLINE</div></header>
+<section class="intro"><p class="eyebrow">A BETTER HANDOFF STARTS HERE</p><h1>Good access.<br><em>Better ownership.</em></h1><p class="lede">Create a clear, client-first access guide. Give your team what it needs and keep your client in control.</p></section>
+<div class="layout"><form id="builder" class="card" novalidate><div class="card-head"><div><p class="step">01 / SET UP</p><h2>Build your guide</h2></div><span class="card-icon" aria-hidden="true">✳</span></div><p class="muted">Add the basics and choose the accounts involved.</p>
+<div class="inputs"><label for="client">Client name<input id="client" name="client" placeholder="e.g. Acme Bakery" maxlength="120" required></label><label for="agency">Your name or agency<input id="agency" name="agency" placeholder="e.g. Northwind Studio" maxlength="120" required></label></div>
+<fieldset><legend>Platforms <span>Choose one or more</span></legend><div id="platforms" class="platforms"></div></fieldset><button class="primary" type="submit">Create access guide <span aria-hidden="true">↗</span></button><p id="form-status" role="status" aria-live="polite"></p><div class="privacy"><span aria-hidden="true">◈</span><div><strong>Your details stay with you.</strong><br>Everything runs in this browser. Nothing is sent or saved automatically.</div></div></form>
+<section id="results" class="card results" aria-labelledby="results-title"><div class="card-head"><div><p class="step">02 / YOUR HANDOFF</p><h2 id="results-title">Ready to share</h2></div><span class="card-icon" aria-hidden="true">↗</span></div><div id="empty" class="empty"><span class="empty-icon" aria-hidden="true">✺</span><h3>A clearer start, together.</h3><p>Your access guide and client message will appear here.</p></div><div id="output" hidden><p class="result-note">Review the recommendations against the work and each provider’s current permissions before sharing.</p><div class="result-section"><div class="section-head"><h3>Client message</h3><button type="button" class="text-button" id="copy-message">Copy message</button></div><textarea id="message" readonly aria-label="Copy-ready client message"></textarea></div><div class="result-section"><div class="section-head"><h3>Access guide</h3><button type="button" class="text-button" id="copy-guide">Copy guide</button></div><textarea id="guide" readonly aria-label="Generated access guide"></textarea></div><div class="actions"><button type="button" class="secondary" id="download-md">Download Markdown</button><button type="button" class="secondary" id="download-html">Download HTML</button></div><p id="action-status" role="status" aria-live="polite"></p></div></section></div>
+<footer><span>MADE FOR BETTER CLIENT HANDOFFS</span><span>Built for trust, not shared passwords.</span></footer></main>
+<script>const DATA = ${payload}; const auditItems = DATA.auditItems; const safeText = ${safeText.toString()}; const markdownEscape = ${markdownEscape.toString()}; const guide = ${guide.toString()}; const clientMessage = ${clientMessage.toString()}; const html = ${html.toString()};\n${js}</script></body></html>`;
+}

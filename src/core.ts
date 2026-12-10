@@ -28,6 +28,11 @@ export function guide(ps:Platform[],client:string,agency:string):string {
  for(const p of ps){out.push(`## ${p.name}`,...(p.sources.some(s=>s.verification_status==='unverified') ? ['**UNVERIFIED GUIDANCE:** One or more sources could not be independently checked. Confirm this platform’s current documentation before use.'] : []),`- Starting access: ${p.role}`,`- Avoid unless necessary: ${p.avoid}`,`- Client controls: ${p.client_owns}`,'','### Client steps',...p.client_steps.map(s=>`- ${s}`),'','### Check ownership',...p.check_owner.map(s=>`- ${s}`),'','### Offboarding',...p.offboarding.map(s=>`- ${s}`),'','### Red flags',...p.red_flags.map(s=>`- ${s}`),'','### Sources',...p.sources.map(s=>`- ${s.title}: ${s.url} (${s.verification_status}; ${s.last_verified??'not checked'}). ${s.notes}`),'');}
  out.push('## Day-one ownership audit',...auditItems.map(a=>`- [ ] **${a.area}:** ${a.check}`),'');return out.join('\n');
 }
+export function clientMessage(ps:Platform[],client:string,agency:string):string {
+ const lines=[`Subject: Access for your project`, '', `Hi ${safeText(client)},`, '', `To get started, ${safeText(agency)} will need access to the platforms below. Please keep ownership, billing and recovery under your control, and invite us individually rather than sharing passwords.`, ''];
+ for(const p of ps){ lines.push(`- ${p.name}: ${p.role}`);if(p.sources.some(source=>source.verification_status==='unverified')) lines.push('  Please confirm the current provider instructions before granting access; part of this guidance is unverified.'); }
+ lines.push('', 'We will confirm the exact permissions needed for the agreed work before you send an invitation. When the work ends, you can remove our access.', '', `Thanks,`, safeText(agency), '');return lines.join('\n');
+}
 export function audit(format:'md'|'json'|'csv'):string {
  if(format==='json')return JSON.stringify({version:1,items:auditItems},null,2)+'\n';
  if(format==='csv'){const csv=(s:string)=>'"'+(/^\s*[=+\-@]/.test(s)?"'"+s:s).replace(/"/g,'""')+'"';return ['area,check',...auditItems.map(a=>`${csv(a.area)},${csv(a.check)}`)].join('\n')+'\n';}

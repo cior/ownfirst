@@ -2,7 +2,7 @@
 
 Build a client-access request guide and day-one ownership checklist for freelancers and agencies. Keep client accounts under client control and ask for only the permissions needed for the agreed work.
 
-**Local preview; not published.** Platform screens, role semantics, plans, and account settings change. The guides are starting points, not proof of ownership, a completed audit, or a universal least-privilege recommendation. Confirm every permission against the provider's current documentation and the actual task. Never collect passwords, MFA codes, recovery codes, or tokens.
+**Early release.** Platform screens, role semantics, plans, and account settings change. The guides are starting points, not proof of ownership, a completed audit, or a universal least-privilege recommendation. Confirm every permission against the provider's current documentation and the actual task. Never collect passwords, MFA codes, recovery codes, or tokens.
 
 ## Run locally
 
@@ -13,11 +13,15 @@ npm ci
 npm run build
 node dist/cli.js list
 node dist/cli.js generate --platforms ga4,gtm --client 'Acme Bakery' --agency 'Northwind Studio' --format md --out guide.md
+node dist/cli.js message --platforms ga4,gtm --client 'Acme Bakery' --agency 'Northwind Studio'
+node dist/cli.js ui --out ownfirst-ui.html
 node dist/cli.js audit --format json
 node dist/cli.js validate
 ```
 
-`generate` supports `md` and `html`; it creates a new file and refuses to overwrite an existing one. `audit` prints Markdown, JSON, or CSV. `list` reports source review status. `validate` checks platform files against the JSON Schema offline; `validate --check-links` opts into network HEAD requests to an allowlist of official domains and does not follow redirects. An inaccessible or redirecting link is reported for manual review and is not evidence that content is wrong.
+`ui` creates a self-contained offline HTML file: open it in a browser, enter names, choose platforms, and generate a guide and a copy-ready client message. Inputs are processed locally and are not sent to a server or saved automatically. Clipboard access depends on the browser; if unavailable, the text is selected for manual copying. Exports are saved only when requested. The guide remains advice to review, not a live account audit.
+
+`message` prints a copy-ready client message without sending it. `generate` supports `md` and `html`; it creates a new file and refuses to overwrite an existing one. `audit` prints Markdown, JSON, or CSV. `list` reports source review status. `validate` checks platform files against the JSON Schema offline; `validate --check-links` opts into network HEAD requests to an allowlist of official domains and does not follow redirects. An inaccessible or redirecting link is reported for manual review and is not evidence that content is wrong.
 
 ## Platform coverage
 
@@ -33,7 +37,7 @@ npm run build
 npm test
 ```
 
-The tests use synthetic examples and mock network link checking. Update the relevant JSON file, source URL, review date, status, schema and tests when changing guidance. Contributions are welcome after the owner publishes the project; see CONTRIBUTING.md.
+The tests use synthetic examples and mock network link checking. Update the relevant JSON file, source URL, review date, status, schema and tests when changing guidance. See CONTRIBUTING.md for contribution guidance.
 
 ## Scope and license
 

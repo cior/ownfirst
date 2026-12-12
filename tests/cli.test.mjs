@@ -142,11 +142,12 @@ async function restoreFixture(t, platforms) {
   get('#agency').value = 'Demo Studio';
   for (const input of window.document.querySelectorAll('input[name=platform]')) input.click();
   get('#builder').requestSubmit();
-  const file = get('#audit-file');
-  let opened = false;
-  file.click = () => { opened = true; };
-  get('#restore-audit').click();
-  assert.ok(opened);
+  for (const [button, input] of [['#restore-audit', '#audit-file'], ['#compare-audit', '#compare-file']]) {
+    let opened = false;
+    get(input).click = () => { opened = true; };
+    get(button).click();
+    assert.ok(opened);
+  }
   let finished;
   window.FileReader = class extends window.FileReader {
     constructor() {
@@ -154,7 +155,7 @@ async function restoreFixture(t, platforms) {
       finished = new Promise(resolve => this.addEventListener('loadend', resolve));
     }
   };
-  function restore(text) {
+  function chooseFile(file, text) {
     finished = undefined;
     const csv = new window.File([text], 'review.csv', {type: 'text/csv'});
     Object.defineProperty(file, 'files', {value: [csv], configurable: true});
@@ -162,8 +163,94 @@ async function restoreFixture(t, platforms) {
     return finished;
   }
   const values = () => Array.from(window.document.querySelectorAll('#audit-platforms select'), s => s.value);
-  return {window, get, restore, values};
+  const restore = text => chooseFile(get('#audit-file'), text);
+  const compare = text => chooseFile(get('#compare-file'), text);
+  return {window, get, restore, compare, values};
 }
+
+test('compare matches sorted rows without replacing marks and copies only changes with warnings', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, compare, values} = await restoreFixture(t, platforms);
+  const select = get('#audit-platforms select');
+  select.value = 'Reviewed';
+  select.dispatchEvent(new window.Event('change'));
+  const before = values();
+  const counts = get('#audit-counts').textContent;
+  const [header, ...rows] = audit('csv', platforms).trimEnd().split('\r\n');
+  rows[0] = rows[0].replace('Pending', 'Follow up');
+  rows[7] = rows[7].replace('Pending', 'N/A');
+  await compare([header, ...rows.reverse()].join('\n'));
+  assert.deepEqual(values(), before);
+  assert.equal(get('#audit-counts').textContent, counts);
+  assert.equal(get('#comparison').hidden, false);
+  assert.match(get('#comparison-summary').textContent, /review\.csv · 2 of 12/);
+  const expected = [
+    'Audit changes (earlier CSV → current review)',
+    '- Google Analytics 4 — Ownership: Follow up → Reviewed',
+    '- Hosting (Unverified guidance) — Billing: N/A → Pending'
+  ].join('\n');
+  assert.equal(get('#changes').value, expected);
+  let copied;
+  Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+  get('#copy-changes').click();
+  assert.equal(copied, expected);
+  select.value = 'Follow up';
+  select.dispatchEvent(new window.Event('change'));
+  assert.doesNotMatch(get('#changes').value, /Analytics/);
+  assert.match(get('#comparison-summary').textContent, /1 of 12/);
+  get('#clear-comparison').click();
+  assert.equal(get('#comparison').hidden, true);
+  assert.equal(get('#changes').value, '');
+  assert.equal(select.value, 'Follow up');
+});
+
+test('equal marks, invalid comparisons, restores and new guides clear stale changes', async t => {
+  const platforms = loadPlatforms().slice(0, 1);
+  const {window, get, compare, restore, values} = await restoreFixture(t, platforms);
+  const csv = audit('csv', platforms);
+  const earlier = csv.replace('Pending', 'Reviewed');
+  await compare(csv);
+  assert.match(get('#comparison-summary').textContent, /0 of 6/);
+  assert.equal(get('#copy-changes').hidden, true);
+  await compare(earlier);
+  assert.equal(get('#copy-changes').hidden, false);
+  await compare(earlier.replace('Reviewed', 'Unknown'));
+  assert.match(get('#restore-status').textContent, /No marks changed/);
+  assert.equal(get('#comparison').hidden, true);
+  assert.equal(get('#changes').value, '');
+  assert.ok(values().every(mark => mark === 'Pending'));
+  await compare(earlier);
+  window.confirm = () => false;
+  await restore(earlier);
+  assert.match(get('#changes').value, /Reviewed → Pending/);
+  window.confirm = () => true;
+  await restore(earlier);
+  assert.equal(get('#comparison').hidden, true);
+  assert.equal(values()[0], 'Reviewed');
+  await compare(csv);
+  assert.match(get('#changes').value, /Pending → Reviewed/);
+  get('#client').value = 'Another Bakery';
+  get('#builder').requestSubmit();
+  assert.equal(get('#comparison').hidden, true);
+  assert.equal(get('#comparison-summary').textContent, '');
+  assert.equal(get('#changes').value, '');
+});
+
+test('a newer comparison supersedes an unfinished restore and edits cancel stale reads', async t => {
+  const platforms = loadPlatforms().slice(0, 1);
+  const {window, get, compare, restore, values} = await restoreFixture(t, platforms);
+  const earlier = audit('csv', platforms).replace('Pending', 'Reviewed');
+  await Promise.all([restore(earlier), compare(earlier)]);
+  assert.equal(values()[0], 'Pending');
+  assert.match(get('#changes').value, /Reviewed → Pending/);
+  const pending = compare(earlier);
+  const select = get('#audit-platforms select');
+  select.value = 'Follow up';
+  select.dispatchEvent(new window.Event('change'));
+  await pending;
+  assert.equal(get('#comparison').hidden, true);
+  assert.equal(values()[0], 'Follow up');
+});
 
 test('offline restore matches sorted spreadsheet rows to all platforms and re-exports the marks', async t => {
   const platforms = loadPlatforms();

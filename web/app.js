@@ -5,11 +5,13 @@
   const actionStatus = document.getElementById('action-status');
   const guideField = document.getElementById('guide');
   const messageField = document.getElementById('message');
-  const auditFile = document.getElementById('audit-file');
+  const changes = document.getElementById('changes');
+  const copyChanges = document.getElementById('copy-changes');
   const restoreStatus = document.getElementById('restore-status');
   let rendered = '';
   let currentSetup;
   let auditRows = [];
+  let earlierAudit;
   let revision = 0;
   const statuses = ['Pending', 'Reviewed', 'Follow up', 'N/A'];
 
@@ -19,11 +21,31 @@
     ).join(' · ');
   }
 
-  function updateCounts() {
+  function updateAudit() {
     document.getElementById('audit-counts').textContent = counts(auditRows.map(row => row.status));
+    updateComparison();
   }
 
-  function invalidateRestore() {
+  function updateComparison() {
+    document.getElementById('comparison').hidden = !earlierAudit;
+    const summary = document.getElementById('comparison-summary');
+    const lines = [];
+    if (earlierAudit) {
+      auditRows.forEach((row, index) => {
+        const previous = earlierAudit.marks[index];
+        if (previous === row.status) return;
+        const warning = row.unverified ? ' (Unverified guidance)' : '';
+        lines.push(`- ${row.platform}${warning} — ${row.area}: ${previous} → ${row.status}`);
+      });
+    }
+    summary.textContent = earlierAudit
+      ? `Compared with ${earlierAudit.name} · ${lines.length} of ${auditRows.length} checks changed`
+      : '';
+    changes.value = lines.length ? ['Audit changes (earlier CSV → current review)', ...lines].join('\n') : '';
+    changes.hidden = copyChanges.hidden = !lines.length;
+  }
+
+  function invalidateRead() {
     revision++;
     restoreStatus.textContent = '';
   }
@@ -45,7 +67,7 @@
     return records;
   }
 
-  function restoredMarks(text) {
+  function readMarks(text) {
     const [header, ...records] = readCsv(text);
     const [expectedHeader, ...expected] = readCsv(auditCsv(auditRows));
     if (JSON.stringify(header) !== JSON.stringify(expectedHeader) || records.length !== expected.length) {
@@ -67,13 +89,22 @@
     });
   }
 
-  document.getElementById('restore-audit').addEventListener('click', () => auditFile.click());
-  auditFile.addEventListener('change', () => {
-    const file = auditFile.files[0];
+  for (const [buttonId, inputId] of [['restore-audit', 'audit-file'], ['compare-audit', 'compare-file']]) {
+    const input = document.getElementById(inputId);
+    document.getElementById(buttonId).addEventListener('click', () => input.click());
+    input.addEventListener('change', () => readAudit(input, inputId === 'compare-file'));
+  }
+
+  function readAudit(input, compare) {
+    const file = input.files[0];
     if (!file) return;
-    auditFile.value = '';
-    invalidateRestore();
+    input.value = '';
+    invalidateRead();
     actionStatus.textContent = '';
+    if (compare) {
+      earlierAudit = undefined;
+      updateComparison();
+    }
     if (file.size > 128 * 1024) {
       restoreStatus.textContent = 'Choose an ownfirst audit CSV of 128 KB or less.';
       return;
@@ -87,9 +118,14 @@
       if (started !== revision) return;
       let marks;
       try {
-        marks = restoredMarks(reader.result);
+        marks = readMarks(reader.result);
       } catch {
         restoreStatus.textContent = 'No marks changed. Use a complete ownfirst CSV for the same platforms. Only status values may change.';
+        return;
+      }
+      if (compare) {
+        earlierAudit = {name: file.name, marks};
+        updateComparison();
         return;
       }
       if (!window.confirm(`Replace all audit marks for ${currentSetup.client}? The CSV contains no client name. Check that it belongs to this client.\n\n${counts(marks)}`)) {
@@ -101,16 +137,18 @@
         auditRows[i].status = status;
         selects[i].value = status;
       });
-      updateCounts();
+      earlierAudit = undefined;
+      updateAudit();
       restoreStatus.textContent = `Restored ${marks.length} checks from CSV.`;
     };
     reader.readAsText(file);
-  });
+  }
 
   function buildAudit(platforms) {
     const container = document.getElementById('audit-platforms');
     container.replaceChildren();
     auditRows = [];
+    earlierAudit = undefined;
     for (const platform of platforms) {
       const rows = platformAudit(platform);
       auditRows.push(...rows);
@@ -136,9 +174,9 @@
         for (const status of statuses) select.add(new Option(status, status));
         select.value = row.status;
         select.addEventListener('change', () => {
-          invalidateRestore();
+          invalidateRead();
           row.status = select.value;
-          updateCounts();
+          updateAudit();
           actionStatus.textContent = '';
         });
         label.append(description, select);
@@ -146,7 +184,7 @@
       }
       container.append(group);
     }
-    updateCounts();
+    updateAudit();
   }
   for (const platform of DATA.platforms) {
     const label = document.createElement('label');
@@ -160,12 +198,12 @@
     label.append(input, name); platformList.append(label);
   }
   form.addEventListener('input', () => {
-    invalidateRestore();
+    invalidateRead();
     document.getElementById('empty').hidden = false; document.getElementById('output').hidden = true;
     formStatus.textContent = ''; actionStatus.textContent = '';
   });
   form.addEventListener('submit', event => {
-    invalidateRestore();
+    invalidateRead();
     event.preventDefault(); formStatus.textContent = '';
     const client = document.getElementById('client').value.trim();
     const agency = document.getElementById('agency').value.trim();
@@ -214,6 +252,13 @@
     }
   }
   document.getElementById('copy-message').addEventListener('click', () => copy(messageField));
+  copyChanges.addEventListener('click', () => copy(changes));
+  document.getElementById('clear-comparison').addEventListener('click', () => {
+    earlierAudit = undefined;
+    updateComparison();
+    actionStatus.textContent = '';
+    document.getElementById('compare-audit').focus();
+  });
   document.getElementById('download-audit').addEventListener('click', () => download(auditCsv(auditRows), 'text/csv;charset=utf-8', 'ownfirst-audit.csv'));
   document.getElementById('copy-guide').addEventListener('click', () => copy(guideField));
   document.getElementById('download-md').addEventListener('click', () => download(rendered, 'text/markdown;charset=utf-8', 'ownfirst-guide.md'));

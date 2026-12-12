@@ -25,9 +25,20 @@ export function buildUi(platforms: Platform[]): string {
 <button type="button" class="secondary" id="download-audit">Download audit CSV</button>
 <button type="button" class="secondary" id="restore-audit" aria-describedby="audit-help">Restore audit CSV</button>
 <input type="file" id="audit-file" accept=".csv,text/csv" aria-label="Audit CSV" hidden>
+<button type="button" class="secondary" id="compare-audit" aria-describedby="compare-help">Compare earlier CSV</button>
+<input type="file" id="compare-file" accept=".csv,text/csv" aria-label="Earlier audit CSV" hidden>
 </div>
+<p class="audit-note" id="compare-help">Compare an earlier CSV for this client with your current marks. Comparing leaves all marks unchanged.</p>
 <p id="restore-status" role="status"></p>
 <p id="audit-counts" role="status"></p>
+<div id="comparison" hidden>
+<p class="audit-note" id="comparison-summary" role="status"></p>
+<textarea id="changes" readonly aria-label="Changed checks from earlier CSV to current review"></textarea>
+<div class="actions">
+<button type="button" class="text-button" id="copy-changes">Copy changes</button>
+<button type="button" class="text-button" id="clear-comparison">Clear comparison</button>
+</div>
+</div>
 <div id="audit-platforms"></div>
 </section>
 <p id="action-status" role="status" aria-live="polite"></p></div></section></div>

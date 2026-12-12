@@ -36,6 +36,14 @@ You can sort the rows or edit the status column in a spreadsheet. Keep the origi
 
 For a blank worksheet, add `--platforms` to `audit`. Selecting `ga4,gtm` produces 12 checks in that order. Markdown uses unchecked boxes. CSV and JSON start each check at `Pending`. Omit `--platforms` for the original six general checks.
 
+## Share what changed since the last review
+
+With your current marks on screen, choose **Compare earlier CSV** and select a previous export for the same client and platforms. Check the file carefully because the CSV contains no client name. Comparing keeps your current marks intact and uses the same file checks as restoring.
+
+For example, if you changed Analytics ownership from **Follow up** to **Reviewed**, the preview shows `Google Analytics 4 — Ownership: Follow up → Reviewed`. It updates as you edit. Choose **Copy changes** to share just the changed checks, including any unverified guidance warnings. The text omits both names and the filename.
+
+Use **Clear comparison** to remove the earlier marks from the preview. Restoring a CSV, starting a new guide or reloading the page also clears the comparison.
+
 ## Platform coverage
 
 Nine platform files live in `platforms/`: GA4, Tag Manager, Search Console, Google Business Profile, Meta Business Portfolio, Google Ads, DNS/registrar, hosting, and CMS (WordPress/Webflow). Each records sources and verification status. Verified means the cited page was reviewed on its listed date for the provider behavior described; our task-dependent recommendations and generic checklist steps are editorial guidance. Provider-specific hosting roles are unverified. The Meta source could not be independently opened during review and is unverified. Guides show an inline **UNVERIFIED GUIDANCE** warning when any source for a platform is unverified. Hosting includes reviewed Vercel and Cloudflare references, but their permissions do not establish a universal hosting role. No claims are made that the tool checks a live account.

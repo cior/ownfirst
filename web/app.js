@@ -10,6 +10,8 @@
   const changes = document.getElementById('changes');
   const copyChanges = document.getElementById('copy-changes');
   const restoreStatus = document.getElementById('restore-status');
+  const mergePreview = document.getElementById('merge-preview');
+  const fillPending = document.getElementById('fill-pending');
   const auditArea = document.getElementById('audit-area');
   const auditPlatforms = document.getElementById('audit-platforms');
   let expandedPlatforms;
@@ -17,6 +19,7 @@
   let currentSetup;
   let auditRows = [];
   let earlierAudit;
+  let teammateAudit;
   let revision = 0;
   const statuses = ['Pending', 'Reviewed', 'Follow up', 'N/A'];
   const questions = {
@@ -39,6 +42,7 @@
     updateAreaCounts();
     updateFollowUp();
     updateComparison();
+    updateMergePreview();
   }
 
   function updateAreaCounts() {
@@ -105,6 +109,73 @@
     changes.hidden = copyChanges.hidden = !lines.length;
   }
 
+  function mergePlan() {
+    const additions = [];
+    const conflicts = [];
+    const marks = auditRows.map((row, index) => {
+      const incoming = teammateAudit.marks[index];
+      if (incoming === 'Pending' || incoming === row.status) return row.status;
+      const warning = row.unverified ? ' (Unverified guidance)' : '';
+      const check = `${row.platform}${warning} — ${row.area}`;
+      if (row.status === 'Pending') {
+        additions.push(`- ${check} → ${incoming}`);
+        return incoming;
+      }
+      conflicts.push(`- ${check} · Yours: ${row.status} · Teammate: ${incoming}`);
+      return row.status;
+    });
+    return {marks, additions, conflicts};
+  }
+
+  function updateMergePreview() {
+    const source = document.getElementById('merge-source');
+    const summary = document.getElementById('merge-summary');
+    const details = document.getElementById('merge-details');
+    mergePreview.hidden = !teammateAudit;
+    if (!teammateAudit) {
+      source.textContent = summary.textContent = details.value = '';
+      fillPending.disabled = true;
+      return;
+    }
+    const {additions, conflicts} = mergePlan();
+    source.textContent = `Check that ${teammateAudit.name} belongs to ${currentSetup.client}. The CSV has no client name.`;
+    summary.textContent = `Pending checks to fill: ${additions.length} · Disagreements: ${conflicts.length}`;
+    const sections = [];
+    if (additions.length) sections.push(['Proposed updates across all areas', ...additions].join('\n'));
+    if (conflicts.length) sections.push(['Keep your marks until you edit them in the checklist', ...conflicts].join('\n'));
+    details.value = sections.join('\n\n');
+    details.hidden = !sections.length;
+    fillPending.disabled = !additions.length;
+  }
+
+  function closeMerge() {
+    teammateAudit = undefined;
+    updateMergePreview();
+  }
+
+  function applyMarks(marks) {
+    const selects = auditPlatforms.querySelectorAll('select');
+    marks.forEach((status, i) => {
+      auditRows[i].status = status;
+      selects[i].value = status;
+    });
+    updateAudit();
+  }
+
+  fillPending.addEventListener('click', () => {
+    if (!teammateAudit) return;
+    const {marks, additions} = mergePlan();
+    if (!additions.length) return;
+    applyMarks(marks);
+    actionStatus.textContent = '';
+    restoreStatus.textContent = `Filled pending checks: ${additions.length}. Download a new audit CSV to save your marks.`;
+    document.getElementById('close-merge').focus();
+  });
+  document.getElementById('close-merge').addEventListener('click', () => {
+    closeMerge();
+    document.getElementById('merge-audit').focus();
+  });
+
   function invalidateRead() {
     revision++;
     restoreStatus.textContent = '';
@@ -149,19 +220,20 @@
     });
   }
 
-  for (const [buttonId, inputId] of [['restore-audit', 'audit-file'], ['compare-audit', 'compare-file']]) {
+  for (const [mode, inputId] of [['restore', 'audit-file'], ['compare', 'compare-file'], ['merge', 'merge-file']]) {
     const input = document.getElementById(inputId);
-    document.getElementById(buttonId).addEventListener('click', () => input.click());
-    input.addEventListener('change', () => readAudit(input, inputId === 'compare-file'));
+    document.getElementById(`${mode}-audit`).addEventListener('click', () => input.click());
+    input.addEventListener('change', () => readAudit(input, mode));
   }
 
-  function readAudit(input, compare) {
+  function readAudit(input, mode) {
     const file = input.files[0];
     if (!file) return;
     input.value = '';
     invalidateRead();
+    closeMerge();
     actionStatus.textContent = '';
-    if (compare) {
+    if (mode === 'compare') {
       earlierAudit = undefined;
       updateComparison();
     }
@@ -183,7 +255,12 @@
         restoreStatus.textContent = 'No marks changed. Use a complete ownfirst CSV for the same platforms. Only status values may change.';
         return;
       }
-      if (compare) {
+      if (mode === 'merge') {
+        teammateAudit = {name: file.name, marks};
+        updateMergePreview();
+        return;
+      }
+      if (mode === 'compare') {
         earlierAudit = {name: file.name, marks};
         updateComparison();
         return;
@@ -192,13 +269,8 @@
         restoreStatus.textContent = 'Restore canceled. Your marks are unchanged.';
         return;
       }
-      const selects = document.querySelectorAll('#audit-platforms select');
-      marks.forEach((status, i) => {
-        auditRows[i].status = status;
-        selects[i].value = status;
-      });
       earlierAudit = undefined;
-      updateAudit();
+      applyMarks(marks);
       restoreStatus.textContent = `Restored ${marks.length} checks from CSV.`;
     };
     reader.readAsText(file);
@@ -265,11 +337,13 @@
   }
   form.addEventListener('input', () => {
     invalidateRead();
+    closeMerge();
     document.getElementById('empty').hidden = false; document.getElementById('output').hidden = true;
     formStatus.textContent = ''; actionStatus.textContent = '';
   });
   form.addEventListener('submit', event => {
     invalidateRead();
+    closeMerge();
     event.preventDefault(); formStatus.textContent = '';
     const client = document.getElementById('client').value.trim();
     const agency = document.getElementById('agency').value.trim();

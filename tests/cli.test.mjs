@@ -148,7 +148,7 @@ async function restoreFixture(t, platforms) {
   get('#agency').value = 'Demo Studio';
   for (const input of window.document.querySelectorAll('input[name=platform]')) input.click();
   get('#builder').requestSubmit();
-  for (const [button, input] of [['#restore-audit', '#audit-file'], ['#compare-audit', '#compare-file']]) {
+  for (const [button, input] of [['#restore-audit', '#audit-file'], ['#compare-audit', '#compare-file'], ['#merge-audit', '#merge-file']]) {
     let opened = false;
     get(input).click = () => { opened = true; };
     get(button).click();
@@ -171,8 +171,102 @@ async function restoreFixture(t, platforms) {
   const values = () => Array.from(window.document.querySelectorAll('#audit-platforms select'), s => s.value);
   const restore = text => chooseFile(get('#audit-file'), text);
   const compare = text => chooseFile(get('#compare-file'), text);
-  return {window, get, restore, compare, values};
+  const merge = text => chooseFile(get('#merge-file'), text);
+  return {window, get, restore, compare, merge, values};
 }
+
+test('teammate preview handles every pair of marks and fills only pending checks across all areas', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'gtm', 'hosting'].includes(p.id));
+  const {window, get, restore, compare, merge, values} = await restoreFixture(t, platforms);
+  const blank = audit('csv', platforms);
+  const statuses = ['Pending', 'Reviewed', 'Follow up', 'N/A'];
+  const local = [...statuses.flatMap(mark => Array(4).fill(mark)), 'Pending', 'Pending'];
+  const incoming = [...statuses, ...statuses, ...statuses, ...statuses, 'Follow up', 'Pending'];
+  const markedCsv = marks => {
+    let i = 0;
+    return blank.replaceAll('"Pending"', () => `"${marks[i++]}"`);
+  };
+  window.confirm = () => true;
+  await restore(markedCsv(local));
+  await compare(blank);
+  get('#audit-area').value = 'Billing';
+  get('#audit-area').dispatchEvent(new window.Event('change'));
+  const [header, ...rows] = markedCsv(incoming).trimEnd().split('\r\n');
+  const sorted = [header, ...rows.reverse()].join('\n');
+  await merge(sorted);
+  assert.deepEqual(values(), local);
+  assert.equal(get('#merge-preview').hidden, false);
+  assert.match(get('#merge-source').textContent, /review\.csv belongs to Demo Bakery.*no client name/);
+  assert.match(get('#merge-summary').textContent, /fill: 4 · Disagreements: 6/);
+  const details = get('#merge-details');
+  assert.match(details.value, /Google Analytics 4 — Billing → Reviewed/);
+  assert.match(details.value, /Hosting \(Unverified guidance\) — Offboarding → Follow up/);
+  assert.match(details.value, /Hosting \(Unverified guidance\) — Billing · Yours: N\/A · Teammate: Reviewed/);
+  assert.doesNotMatch(details.value, /Demo Bakery|Demo Studio|review\.csv/);
+  get('#fill-pending').click();
+  const expected = [...statuses, ...local.slice(4, 16), 'Follow up', 'Pending'];
+  assert.deepEqual(values(), expected);
+  assert.equal(get('#area-counts').textContent, 'Billing · Pending: 0 · Reviewed: 2 · Follow up: 0 · N/A: 1');
+  assert.match(get('#follow-up-draft').value, /Hosting — Who will remove/);
+  assert.match(get('#comparison-summary').textContent, /16 of 18/);
+  assert.match(get('#merge-summary').textContent, /fill: 0 · Disagreements: 6/);
+  assert.doesNotMatch(details.value, /Proposed updates/);
+  assert.ok(get('#fill-pending').disabled);
+  await merge(sorted);
+  assert.ok(get('#fill-pending').disabled);
+  assert.deepEqual(values(), expected);
+  assert.equal(await downloadAudit(window, get), markedCsv(expected));
+});
+
+test('teammate preview follows edits and closes without applying on dismissal, bad files or guide changes', async t => {
+  const platforms = loadPlatforms().filter(p => p.id === 'hosting');
+  const {window, get, merge, restore, values} = await restoreFixture(t, platforms);
+  const csv = audit('csv', platforms).replace('Pending', 'Follow up');
+  const select = get('#audit-platforms select');
+  const edit = mark => {
+    select.value = mark;
+    select.dispatchEvent(new window.Event('change'));
+  };
+  const closed = () => {
+    assert.ok(get('#merge-preview').hidden);
+    assert.ok(get('#fill-pending').disabled);
+    assert.equal(get('#merge-source').textContent, '');
+    assert.equal(get('#merge-details').value, '');
+    assert.equal(get('#merge-summary').textContent, '');
+  };
+  await merge(csv);
+  edit('Reviewed');
+  assert.match(get('#merge-summary').textContent, /fill: 0 · Disagreements: 1/);
+  assert.ok(get('#fill-pending').disabled);
+  edit('Follow up');
+  assert.ok(get('#merge-details').hidden);
+  edit('Pending');
+  assert.equal(get('#fill-pending').disabled, false);
+  get('#close-merge').click();
+  closed();
+  assert.equal(window.document.activeElement, get('#merge-audit'));
+  for (const invalid of [csv.replace('Unverified guidance', ''), 'x'.repeat(128 * 1024 + 1)]) {
+    await merge(csv);
+    await merge(invalid);
+    closed();
+    assert.match(get('#restore-status').textContent, /No marks changed|128 KB/);
+  }
+  assert.deepEqual(values(), Array(6).fill('Pending'));
+  const reading = merge(csv);
+  edit('N/A');
+  await reading;
+  closed();
+  assert.equal(values()[0], 'N/A');
+  window.confirm = () => true;
+  await Promise.all([merge(csv), restore(csv)]);
+  closed();
+  assert.equal(values()[0], 'Follow up');
+  await merge(csv);
+  get('#client').value = 'Other Bakery';
+  get('#builder').requestSubmit();
+  closed();
+  assert.deepEqual(values(), Array(6).fill('Pending'));
+});
 
 test('review by area opens every platform and restores the previous layout across area switches', async t => {
   const platforms = loadPlatforms();
@@ -480,16 +574,23 @@ test('offline restore matches sorted spreadsheet rows to all platforms and re-ex
   assert.match(get('#restore-status').textContent, /Restored 54 checks/);
   assert.deepEqual(values(), Array.from({length: 54}, (_, i) => marks[i % 4]));
   assert.equal(get('#guide').value, guide);
+  assert.equal(await downloadAudit(window, get), original);
+});
+
+async function downloadAudit(window, get) {
   let blob;
   window.URL.createObjectURL = value => { blob = value; return 'blob:example'; };
   window.URL.revokeObjectURL = () => {};
   window.HTMLAnchorElement.prototype.click = () => {};
   get('#download-audit').click();
   const reader = new window.FileReader();
-  const exported = new Promise(resolve => { reader.onload = () => resolve(reader.result); });
+  const exported = new Promise((resolve, reject) => {
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+  });
   reader.readAsText(blob);
-  assert.equal(await exported, original);
-});
+  return exported;
+}
 
 test('invalid, mismatched and canceled imports preserve all marks and counts', async t => {
   const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));

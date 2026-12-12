@@ -46,6 +46,16 @@ Choose **Billing** under **Review by area** to see just the billing check for ea
 
 Switch areas as you work. Choose **All areas** to return to the platforms you had open. Changing the client, agency or platform selection and creating a guide returns the view to **All areas**.
 
+## Combine two reviewers’ marks
+
+Start with the same platforms and split the review by area. For example, you can review billing while a teammate checks ownership. Have your teammate download their complete audit CSV.
+
+Choose **Preview teammate CSV** and check that the file belongs to this client. The CSV contains no client name. Review the proposed updates across all areas, even if you’re viewing just one. **Close preview** leaves your checklist as it is.
+
+Choose **Fill pending checks** to bring in your teammate’s **Reviewed**, **Follow up** and **N/A** marks wherever your check is still **Pending**. Their pending checks have no effect. If you marked the same check differently, your mark stays in place and the preview lists both answers. Edit the checklist to resolve disagreements. The preview updates as you work.
+
+Download a fresh audit CSV to keep the combined marks. The CSV saves only the marks in your checklist. Close the preview when you’re done reviewing the differences.
+
 ## Ask the client about open questions
 
 Mark a check **Follow up**, then open **Client follow-up questions** above the platform list. If you flag billing for both Analytics and Tag Manager, the draft asks once for both platforms.

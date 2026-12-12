@@ -27,9 +27,21 @@ export function buildUi(platforms: Platform[]): string {
 <input type="file" id="audit-file" accept=".csv,text/csv" aria-label="Audit CSV" hidden>
 <button type="button" class="secondary" id="compare-audit" aria-describedby="compare-help">Compare earlier CSV</button>
 <input type="file" id="compare-file" accept=".csv,text/csv" aria-label="Earlier audit CSV" hidden>
+<button type="button" class="secondary" id="merge-audit" aria-describedby="merge-help">Preview teammate CSV</button>
+<input type="file" id="merge-file" accept=".csv,text/csv" aria-label="Teammate audit CSV" hidden>
 </div>
 <p class="audit-note" id="compare-help">Compare an earlier CSV for this client with your current marks. Comparing leaves all marks unchanged.</p>
+<p class="audit-note" id="merge-help">Working together? Preview a teammate’s marks for the same platforms. You can fill pending checks across all areas and review disagreements separately.</p>
 <p id="restore-status" role="status"></p>
+<div id="merge-preview" hidden>
+<p class="audit-note" id="merge-source"></p>
+<p class="audit-note" id="merge-summary" role="status"></p>
+<textarea id="merge-details" readonly aria-label="Proposed updates and disagreements"></textarea>
+<div class="actions">
+<button type="button" class="secondary" id="fill-pending" aria-describedby="merge-source merge-summary" disabled>Fill pending checks</button>
+<button type="button" class="text-button" id="close-merge">Close preview</button>
+</div>
+</div>
 <p id="audit-counts" role="status"></p>
 <p class="audit-note">Mark a check <strong>Follow up</strong> to draft questions for your client.</p>
 <details id="follow-up" hidden>

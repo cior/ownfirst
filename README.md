@@ -76,6 +76,27 @@ For example, if you changed Analytics ownership from **Follow up** to **Reviewed
 
 Use **Clear comparison** to remove the earlier marks from the preview. Restoring a CSV, starting a new guide or reloading the page also clears the comparison.
 
+## See what’s still open in a saved audit
+
+Run `status` on a downloaded platform CSV to prepare for a review meeting. The Markdown report lists **Follow up** and **Pending** areas for each platform and counts **Reviewed** and **N/A** separately. It includes platforms with no open checks and keeps unverified guidance warnings visible.
+
+```sh
+node dist/cli.js status --current march.csv
+node dist/cli.js status --current march.csv --format json --fail-on-open
+```
+
+Here’s an example with two open Analytics checks.
+
+> **Google Analytics 4**
+>
+> - Follow up: Billing
+> - Pending: Access
+> - Reviewed: 3 · N/A: 1
+
+JSON includes the open count, totals for all four marks and a breakdown by platform. Both formats omit the filename and leave the CSV unchanged. A count of zero open checks describes the saved marks only. It cannot confirm live account access.
+
+By default a valid report exits with code 0. Add `--fail-on-open` to print the same report and exit with code 1 if any check is **Pending** or **Follow up**. An unreadable or invalid CSV exits with code 2 and prints no report. The same 128 KB limit and complete platform requirements apply as for `compare`.
+
 ## Compare saved audits when the platform list changes
 
 Use the CLI to compare two downloaded audit CSVs, even if you added or dropped platforms between reviews. Check that both files belong to the same client. The CSVs contain no client names.

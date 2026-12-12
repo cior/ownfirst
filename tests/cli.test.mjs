@@ -77,6 +77,74 @@ function comparisonFiles(t) {
   return {earlier, current, compare};
 }
 
+test('CLI status lists open areas by platform and counts all marks after spreadsheet sorting', t => {
+  const {current} = comparisonFiles(t);
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const [header, ...rows] = audit('csv', platforms).trimEnd().split('\r\n');
+  const marks = ['Reviewed', 'Follow up', 'Pending', 'Reviewed', 'N/A', 'Follow up',
+    'Pending', 'N/A', 'Reviewed', 'Follow up', 'Reviewed', 'Reviewed'];
+  const marked = rows.map((row, i) => row.replace('"Pending"', marks[i]));
+  const csv = '\uFEFF' + [header, ...marked.reverse()].join('\n');
+  fs.writeFileSync(current, csv);
+  const status = (...args) => run('status', '--current', current, ...args);
+  const md = status();
+  assert.equal(md.status, 0, md.stderr);
+  assert.match(md.stdout, /5 of 12 checks open/);
+  assert.match(md.stdout, /## Google Analytics 4\n\n- Follow up: Billing, Evidence\n- Pending: Access\n- Reviewed: 2 · N\/A: 1/);
+  assert.match(md.stdout, /## Hosting \(Unverified guidance\)\n\n- Follow up: Security\n- Pending: Ownership/);
+  assert.doesNotMatch(md.stdout, /sample-|\.csv|Client controls/);
+  const json = status('--fail-on-open', '--format', 'json');
+  assert.equal(json.status, 1, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout), {
+    version: 1, open: 5,
+    totals: {followUp: 3, pending: 2, reviewed: 5, notApplicable: 2},
+    platforms: [
+      {platform: 'Google Analytics 4', unverified: false, followUp: ['Billing', 'Evidence'],
+        pending: ['Access'], reviewed: 2, notApplicable: 1},
+      {platform: 'Hosting', unverified: true, followUp: ['Security'],
+        pending: ['Ownership'], reviewed: 3, notApplicable: 1}
+    ]
+  });
+  assert.equal(fs.readFileSync(current, 'utf8'), csv);
+});
+
+test('status can flag either open mark and keeps N/A distinct from Reviewed', t => {
+  const {current} = comparisonFiles(t);
+  const blank = audit('csv', loadPlatforms().filter(p => p.id === 'hosting'));
+  for (const mark of ['Pending', 'Follow up', 'Reviewed', 'N/A']) {
+    fs.writeFileSync(current, blank.replaceAll('Pending', 'N/A').replace('"N/A"', `"${mark}"`));
+    const result = run('status', '--current', current, '--fail-on-open');
+    const open = ['Pending', 'Follow up'].includes(mark) ? 1 : 0;
+    assert.equal(result.status, open, result.stderr);
+    assert.ok(result.stdout.includes(`${open} of 6 checks open.`));
+    assert.match(result.stdout, /Hosting \(Unverified guidance\)/);
+    if (!open) assert.doesNotMatch(result.stdout, /^- (Pending|Follow up):/m);
+    if (mark === 'N/A') assert.match(result.stdout, /Reviewed: 0 · N\/A: 6/);
+  }
+});
+
+test('status distinguishes input errors from open checks without partial output or file details', t => {
+  const {current} = comparisonFiles(t);
+  const status = (...args) => run('status', '--current', current, '--fail-on-open', ...args);
+  const rejects = result => {
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /sample-|DemoCell/);
+  };
+  rejects(status());
+  const csv = audit('csv', loadPlatforms().filter(p => p.id === 'hosting'));
+  for (const bad of [csv.replace('Pending', 'DemoCell'), csv.replace('Unverified guidance', ''),
+    csv.trimEnd().split('\r\n').slice(0, -1).join('\n'), 'x'.repeat(128 * 1024 + 1)]) {
+    fs.writeFileSync(current, bad);
+    rejects(status('--format', 'json'));
+  }
+  fs.writeFileSync(current, csv);
+  rejects(status('--format', 'csv'));
+  rejects(status('--fail-on-open'));
+  rejects(run('status'));
+  rejects(run('audit', '--fail-on-open'));
+});
+
 test('CLI comparison separates platform changes from shared checks and matches sorted rows', t => {
   const {earlier, current, compare} = comparisonFiles(t);
   const platforms = loadPlatforms();

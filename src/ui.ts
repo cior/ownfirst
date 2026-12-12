@@ -69,6 +69,11 @@ export function buildUi(platforms: Platform[]): string {
 </div>
 </div>
 <p id="audit-counts" role="status"></p>
+<div class="actions" id="audit-history" role="group" aria-label="Audit mark history">
+<button type="button" class="secondary" id="undo-audit" disabled>Undo</button>
+<button type="button" class="secondary" id="redo-audit" disabled>Redo</button>
+</div>
+<p class="audit-note" id="history-status" role="status"></p>
 <p class="audit-note">Mark a check <strong>Follow up</strong> to draft questions for your client.</p>
 <details id="follow-up" hidden>
 <summary>Client follow-up questions</summary>

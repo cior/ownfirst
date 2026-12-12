@@ -582,6 +582,7 @@ test('resume detects platforms from a sorted CSV and rebuilds the guide, marks a
   assert.match(prompts[0], /Google Analytics 4, Hosting/);
   assert.match(prompts[0], /Pending: 5 · Reviewed: 1 · Follow up: 6 · N\/A: 0/);
   assert.ok(get('#resume-setup').hidden);
+  assert.ok(get('#undo-audit').disabled && get('#redo-audit').disabled);
   assert.equal(get('#output').hidden, false);
   assert.equal(get('#guide').value, guide(selected, 'Demo Bakery', 'Demo Studio'));
   assert.match(get('#message').value, /Demo Studio/);
@@ -775,6 +776,13 @@ test('shared original stages independent edits and requires a choice for every c
   assert.match(get('#restore-status').textContent, /Checks changed: 3/);
   assert.ok(get('#merge-preview').hidden);
   assert.equal(get('#merge-choices').childElementCount, 0);
+  assert.equal(get('#undo-audit').textContent, 'Undo merge');
+  get('#undo-audit').click();
+  assert.equal(await downloadAudit(window, get), csv(mine));
+  assert.ok(get('#merge-preview').hidden);
+  assert.match(get('#comparison-summary').textContent, /0 of 12/);
+  get('#redo-audit').click();
+  assert.equal(await downloadAudit(window, get), csv(expected));
 });
 
 test('a shared original allows uncontested edits back to Pending without reviving a locally reopened check', async t => {
@@ -817,6 +825,15 @@ test('editing a disputed check resets its choice and dismissing a merge discards
   assert.ok(get('#apply-merge').disabled);
   assert.equal(get('#merge-choices select').value, '');
   assert.match(get('#merge-summary').textContent, /resolve: 1 of 6/);
+  const choice = get('#merge-choices select');
+  choice.value = 'N/A';
+  choice.dispatchEvent(new window.Event('change'));
+  assert.equal(get('#apply-merge').disabled, false);
+  get('#undo-audit').click();
+  assert.equal(edit.value, 'Reviewed');
+  assert.ok(get('#apply-merge').disabled);
+  assert.match(get('#merge-summary').textContent, /resolve: 1 of 6/);
+  get('#redo-audit').click();
   get('#close-merge').click();
   await merge(theirs);
   await base(blank);
@@ -1509,4 +1526,107 @@ test('a pending CSV read cannot overwrite a newer edit or a different guide', as
   assert.equal(confirmations, 1); // Only the existing prompt to discard the previous guide.
   assert.ok(values().every(mark => mark === 'Pending'));
   assert.match(get('#guide').value, /Another Bakery/);
+});
+
+test('undo and redo track individual marks across filters, comparisons and exports', async t => {
+  const platforms = loadPlatforms().filter(p => p.id === 'ga4');
+  const {window, get, compare} = await restoreFixture(t, platforms);
+  const blank = audit('csv', platforms);
+  const undo = get('#undo-audit');
+  const redo = get('#redo-audit');
+  assert.ok(undo.disabled && redo.disabled);
+  await compare(blank);
+  function change(selector, value) {
+    const select = get(selector);
+    select.value = value;
+    select.dispatchEvent(new window.Event('change'));
+  }
+  change('#audit-platforms select', 'Follow up');
+  change('#audit-status', 'Follow up');
+  change('#audit-platforms select', 'Reviewed');
+  assert.match(get('#status-matches').textContent, /0 of 6/);
+  undo.click();
+  assert.match(get('#status-matches').textContent, /1 of 6/);
+  assert.match(get('#history-status').textContent, /Google Analytics 4 — Ownership is now Follow up/);
+  assert.match(get('#changes').value, /Pending → Follow up/);
+  assert.match(get('#follow-up-draft').value, /Who on your team/);
+  assert.equal(await downloadAudit(window, get), blank.replace('Pending', 'Follow up'));
+  undo.click();
+  assert.ok(undo.disabled);
+  assert.equal(window.document.activeElement, redo);
+  assert.ok(get('#follow-up').hidden);
+  assert.equal(get('#changes').value, '');
+  assert.equal(await downloadAudit(window, get), blank);
+  redo.click();
+  redo.click();
+  assert.ok(redo.disabled);
+  assert.match(get('#audit-counts').textContent, /Reviewed: 1/);
+  undo.click();
+  change('#audit-platforms select', 'N/A');
+  assert.ok(redo.disabled);
+  assert.equal(await downloadAudit(window, get), blank.replace('Pending', 'N/A'));
+});
+
+test('restore and fill each undo as one step, including marks outside the current area', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore, merge, compare} = await restoreFixture(t, platforms);
+  const blank = audit('csv', platforms);
+  const mine = blank.replace('Pending', 'N/A').replace('Pending', 'Reviewed');
+  const incoming = blank.replaceAll('Pending', 'Follow up');
+  const undo = get('#undo-audit');
+  const redo = get('#redo-audit');
+  window.confirm = () => true;
+  await restore(mine);
+  get('#audit-area').value = 'Billing';
+  get('#audit-area').dispatchEvent(new window.Event('change'));
+  await merge(incoming);
+  get('#fill-pending').click();
+  assert.equal(await downloadAudit(window, get), mine.replaceAll('Pending', 'Follow up'));
+  undo.click();
+  assert.match(get('#history-status').textContent, /10 checks changed/);
+  assert.match(get('#merge-summary').textContent, /Pending checks to fill: 10/);
+  assert.equal(await downloadAudit(window, get), mine);
+  undo.click();
+  assert.ok(undo.disabled);
+  assert.equal(await downloadAudit(window, get), blank);
+  redo.click();
+  await compare(blank);
+  await restore(mine); // Identical marks clear the comparison but keep redo.
+  assert.ok(get('#comparison').hidden);
+  assert.equal(redo.textContent, 'Redo fill');
+  redo.click();
+  assert.match(get('#area-counts').textContent, /Reviewed: 1 · Follow up: 1/);
+  assert.equal(await downloadAudit(window, get), mine.replaceAll('Pending', 'Follow up'));
+});
+
+test('history cancels pending reads and never transfers marks between guides', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore, values} = await restoreFixture(t, platforms);
+  const blank = audit('csv', platforms);
+  const undo = get('#undo-audit');
+  const redo = get('#redo-audit');
+  window.confirm = () => true;
+  await restore(blank.replaceAll('Pending', 'Follow up'));
+  const pending = restore(blank.replaceAll('Pending', 'Reviewed'));
+  undo.click();
+  await pending;
+  assert.deepEqual(values(), Array(12).fill('Pending'));
+  redo.click();
+  window.confirm = () => false;
+  get('[value=hosting]').click();
+  get('#builder').requestSubmit();
+  assert.equal(undo.disabled, false);
+  window.confirm = () => true;
+  get('[value=hosting]').click();
+  get('#builder').requestSubmit();
+  assert.ok(undo.disabled && redo.disabled);
+  assert.deepEqual(values(), Array(6).fill('Follow up'));
+  await restore(audit('csv', [platforms[0]]));
+  undo.click();
+  assert.equal(redo.disabled, false);
+  get('#client').value = 'Another Bakery';
+  get('#builder').requestSubmit();
+  assert.ok(undo.disabled && redo.disabled);
+  assert.equal(get('#history-status').textContent, '');
+  assert.deepEqual(values(), Array(6).fill('Pending'));
 });

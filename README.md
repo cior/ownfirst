@@ -30,6 +30,14 @@ After creating a guide in the offline builder, expand a platform under **Day-one
 
 Use **Download audit CSV** before closing or reloading the page. The CSV includes the platform, area, check, current status and any unverified guidance warning. Marks live only in the open page unless you download a copy.
 
+### Undo a mark or a batch of changes
+
+Use **Undo** below the audit totals to reverse the last change. For example, if you restored the wrong CSV, **Undo CSV restore** brings back all your previous marks, including checks hidden by filters. **Fill pending checks** and **Apply merged marks** each count as one step too.
+
+Use **Redo** to reapply a change. Making a new edit clears redo. History covers marks only. It won’t reopen a closed comparison or merge preview, or change a file you already downloaded.
+
+History stays in this page and resets when you create a guide with different names or platforms. A resumed CSV starts a fresh history. Download a new CSV to keep the marks you want.
+
 ### Resume from a saved CSV
 
 On a fresh page, enter the client and agency names and choose **Resume from audit CSV**. You can skip the platform checkboxes. Review the detected platforms and mark totals before confirming. The builder selects those platforms, creates the guide and restores your marks and follow-up questions. Cancel to keep your setup unchanged.

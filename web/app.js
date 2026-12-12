@@ -20,6 +20,11 @@
   const auditArea = document.getElementById('audit-area');
   const auditStatus = document.getElementById('audit-status');
   const auditPlatforms = document.getElementById('audit-platforms');
+  const undo = document.getElementById('undo-audit');
+  const redo = document.getElementById('redo-audit');
+  const historyStatus = document.getElementById('history-status');
+  const markHistory = [];
+  let historyIndex = 0;
   const assignment = document.getElementById('assignment');
   const assignmentPlatforms = document.getElementById('assignment-platforms');
   const downloadAssignment = document.getElementById('download-assignment');
@@ -278,21 +283,69 @@
     updateMergePreview();
   }
 
-  function applyMarks(marks) {
+  function updateHistory() {
+    const previous = markHistory[historyIndex - 1];
+    const next = markHistory[historyIndex];
+    undo.disabled = !previous;
+    redo.disabled = !next;
+    undo.textContent = previous ? 'Undo ' + previous.label : 'Undo';
+    redo.textContent = next ? 'Redo ' + next.label : 'Redo';
+  }
+
+  function setMarks(changes, direction) {
+    invalidateRead();
+    actionStatus.textContent = '';
     const selects = auditPlatforms.querySelectorAll('select');
-    marks.forEach((status, i) => {
-      auditRows[i].status = status;
-      selects[i].value = status;
-    });
+    for (const change of changes) {
+      const {index} = change;
+      teammateAudit?.choices.delete(index);
+      auditRows[index].status = change[direction];
+      selects[index].value = change[direction];
+    }
+    updateHistory();
     updateAudit();
   }
+
+  function editMarks(label, changes) {
+    if (changes.length) {
+      markHistory.splice(historyIndex);
+      markHistory.push({label, changes});
+      historyIndex = markHistory.length;
+    }
+    setMarks(changes, 'after');
+  }
+
+  function applyMarks(marks, label) {
+    const changes = [];
+    marks.forEach((after, index) => {
+      const before = auditRows[index].status;
+      if (before !== after) changes.push({index, before, after});
+    });
+    editMarks(label, changes);
+    return changes.length;
+  }
+
+  function moveHistory(back) {
+    const edit = markHistory[back ? historyIndex - 1 : historyIndex];
+    if (!edit) return;
+    historyIndex += back ? -1 : 1;
+    setMarks(edit.changes, back ? 'before' : 'after');
+    const row = auditRows[edit.changes[0].index];
+    const detail = edit.changes.length === 1
+      ? `${row.platform} — ${row.area} is now ${row.status}.`
+      : `${edit.changes.length} checks changed.`;
+    historyStatus.textContent = `${back ? 'Undid' : 'Redid'} ${edit.label}. ${detail}`;
+    if (back && undo.disabled) redo.focus();
+    if (!back && redo.disabled) undo.focus();
+  }
+  undo.addEventListener('click', () => moveHistory(true));
+  redo.addEventListener('click', () => moveHistory(false));
 
   fillPending.addEventListener('click', () => {
     if (!teammateAudit || teammateAudit.base) return;
     const {marks, additions} = mergePlan();
     if (!additions.length) return;
-    applyMarks(marks);
-    actionStatus.textContent = '';
+    applyMarks(marks, 'fill');
     restoreStatus.textContent = `Filled pending checks: ${additions.length}. Download a new audit CSV to save your marks.`;
     document.getElementById('close-merge').focus();
   });
@@ -300,10 +353,8 @@
     if (!teammateAudit?.base) return;
     const {marks, conflicts} = mergePlan();
     if (conflicts.some(({index}) => !teammateAudit.choices.has(index))) return;
-    const changed = marks.filter((mark, index) => mark !== auditRows[index].status).length;
     closeMerge();
-    applyMarks(marks);
-    actionStatus.textContent = '';
+    const changed = applyMarks(marks, 'merge');
     restoreStatus.textContent = `Merge complete. Checks changed: ${changed}. Download a new audit CSV to save your marks.`;
     document.getElementById('download-audit').focus();
   });
@@ -317,6 +368,7 @@
   function invalidateRead() {
     revision++;
     restoreStatus.textContent = '';
+    historyStatus.textContent = '';
   }
 
   const resumeFile = document.getElementById('resume-file');
@@ -408,7 +460,7 @@
         return;
       }
       earlierAudit = undefined;
-      applyMarks(marks);
+      applyMarks(marks, 'CSV restore');
       restoreStatus.textContent = `Restored ${marks.length} checks from CSV.`;
     };
     reader.readAsText(file);
@@ -437,6 +489,9 @@
   }
 
   function buildAudit(platforms, previousRows) {
+    // Row indexes belong only to this guide and platform selection.
+    markHistory.length = historyIndex = 0;
+    updateHistory();
     auditPlatforms.replaceChildren();
     assignment.hidden = platforms.length < 2;
     assignment.open = false;
@@ -475,11 +530,9 @@
         for (const status of statuses) select.add(new Option(status, status));
         select.value = row.status;
         select.addEventListener('change', () => {
-          invalidateRead();
-          teammateAudit?.choices.delete(auditRows.indexOf(row));
-          row.status = select.value;
-          updateAudit();
-          actionStatus.textContent = '';
+          if (row.status !== select.value) {
+            editMarks('mark', [{index: auditRows.indexOf(row), before: row.status, after: select.value}]);
+          }
         });
         label.append(description, select);
         group.append(label);

@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareAuditRows, openCheckLines } from './compare.js';
+import { platformLabel } from './snapshot.js';
+import { statusReport } from './status.js';
 import { mergeDecision } from './merge.js';
 import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, followUpQuestions, planRecheck, html } from './core.js';
 
@@ -79,6 +81,19 @@ export function buildUi(platforms: Platform[]): string {
 <button type="button" class="secondary" id="redo-audit" disabled>Redo</button>
 </div>
 <p class="audit-note" id="history-status" role="status"></p>
+<details id="report">
+<summary>Share audit status</summary>
+<p class="audit-note" id="report-help">This report covers every platform, including unsaved marks. It omits both names. Checklist filters don’t affect it.</p>
+<div class="area-picker">
+<label for="report-area">Report on</label>
+<select id="report-area" aria-controls="report-text"><option value="">All areas</option></select>
+</div>
+<textarea id="report-text" readonly aria-label="Audit status in Markdown" aria-describedby="report-help"></textarea>
+<div class="actions">
+<button type="button" class="text-button" id="copy-report">Copy report</button>
+<button type="button" class="text-button" id="download-report">Download report (.md)</button>
+</div>
+</details>
 <details id="recheck">
 <summary>Start a repeat review</summary>
 <p class="audit-note">Save a full CSV first to keep the previous review. Move Reviewed checks back to Pending for the selection below. Follow up stays open. Checklist filters don’t limit this selection.</p>
@@ -146,6 +161,8 @@ export function buildUi(platforms: Platform[]): string {
 <footer><span>MADE FOR BETTER CLIENT HANDOFFS</span><span>Built for trust, not shared passwords.</span></footer></main>
 <script>const DATA = ${payload}; const auditItems = DATA.auditItems; const safeText = ${safeText.toString()}; const markdownEscape = ${markdownEscape.toString()}; const platformAudit = ${platformAudit.toString()}; const csvCell = ${csvCell.toString()}; const auditCsv = ${auditCsv.toString()};
 const statuses = ${JSON.stringify(statuses)}; const readCsv = ${readCsv.toString()}; const readAuditCsv = ${readAuditCsv.toString()};
+const platformLabel = ${platformLabel.toString()};
+const statusReport = ${statusReport.toString()};
 const compareAuditRows = ${compareAuditRows.toString()};
 const openCheckLines = ${openCheckLines.toString()};
 const mergeDecision = ${mergeDecision.toString()};

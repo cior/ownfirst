@@ -1995,3 +1995,72 @@ test('repeat review matches CLI output, includes filtered checks and undoes the 
   assert.match(list.value, /Analytics/);
   assert.doesNotMatch(list.value, /Hosting|N\/A/);
 });
+
+test('status limits totals and exit code to the selected area after validating every check', t => {
+  const {current, marked} = mergeFiles(t);
+  const csv = marked('Follow up', 'Reviewed', 'Pending', 'Pending', 'Pending', 'Pending', 'Pending', 'N/A');
+  fs.writeFileSync(current, csv);
+  const report = area => run('status', '--current', current, '--area', area, '--fail-on-open', '--format', 'json');
+  const closed = report('BILLING');
+  assert.equal(closed.status, 0, closed.stderr);
+  const result = JSON.parse(closed.stdout);
+  assert.equal(result.area, 'Billing');
+  assert.equal(result.open, 0);
+  assert.deepEqual(result.totals, {followUp: 0, pending: 0, reviewed: 1, notApplicable: 1});
+  assert.deepEqual(result.platforms.map(p => [p.platform, p.unverified, p.reviewed, p.notApplicable]),
+    [['Google Analytics 4', false, 1, 0], ['Hosting', true, 0, 1]]);
+  const open = report('ownership');
+  assert.equal(open.status, 1, open.stderr);
+  assert.equal(JSON.parse(open.stdout).open, 2);
+  assert.equal(fs.readFileSync(current, 'utf8'), csv);
+  const unknown = report('other');
+  assert.equal(unknown.status, 2);
+  assert.equal(unknown.stdout, '');
+  fs.writeFileSync(current, csv.replace('Follow up', 'Invalid'));
+  const invalid = report('billing');
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+});
+
+test('offline report matches CLI, includes hidden edits and keeps the CSV unsaved after sharing', async t => {
+  const {current, marked} = mergeFiles(t);
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore} = await restoreFixture(t, platforms);
+  const original = marked('Follow up', 'Reviewed', 'Pending', 'Pending', 'Pending', 'Pending', 'Pending', 'N/A');
+  fs.writeFileSync(current, original);
+  window.confirm = () => true;
+  await restore(original);
+  const report = get('#report-text');
+  get('#report').open = true;
+  assert.equal(report.value, run('status', '--current', current).stdout);
+  const change = (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new window.Event('change', {bubbles: true}));
+  };
+  change(get('#report-area'), 'Billing');
+  const billing = report.value;
+  assert.equal(billing, run('status', '--current', current, '--area', 'billing').stdout);
+  assert.match(billing, /^# Audit status — Billing\n\n0 of 2 checks open\./);
+  assert.match(billing, /Google Analytics 4 — Reviewed\n- Hosting \(Unverified guidance\) — N\/A/);
+  assert.doesNotMatch(billing, /Demo|\.csv|Ownership|Access|Evidence/);
+  change(window.document.querySelectorAll('#audit-platforms select')[1], 'Follow up');
+  change(get('#audit-area'), 'Ownership');
+  change(get('#audit-status'), 'Reviewed');
+  assert.match(report.value, /1 of 2 checks open/);
+  assert.match(report.value, /Google Analytics 4 — Follow up/);
+  let copied;
+  Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+  get('#copy-report').click();
+  assert.equal(copied, report.value);
+  assert.equal(await downloadAudit(window, get, '#download-report'), copied);
+  assert.ok(warnsOnExit(window));
+  get('#undo-audit').click();
+  assert.equal(report.value, billing);
+  assert.equal(warnsOnExit(window), false);
+  get('[name=platform][value=hosting]').click();
+  get('#builder').requestSubmit();
+  assert.equal(get('#report-area').value, '');
+  assert.equal(get('#report').open, false);
+  assert.match(report.value, /5 of 6 checks open/);
+  assert.doesNotMatch(report.value, /Hosting/);
+});

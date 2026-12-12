@@ -215,13 +215,27 @@ node dist/cli.js compare --earlier january.csv --current march.csv --still-open 
 
 JSON includes `comparedChecks` and a `stillOpen` array with both marks for each match. If `comparedChecks` is zero, the audits have no platforms in common.
 
-## See what’s still open in a saved audit
+## Share audit status
+
+### In the offline builder
+
+Open **Share audit status** below the audit totals. For a finance meeting, choose **Billing** under **Report on**. You’ll see one mark per platform, including platforms with no open billing questions. For example, a report might show
+
+> - Google Analytics 4 — Reviewed
+> - Hosting (Unverified guidance) — Follow up
+
+Choose **All areas** for a full breakdown of open topics and totals by platform. The preview updates when you edit or undo marks. It includes every platform even when checklist filters hide some checks. Both names and CSV filenames stay out of the report.
+
+Choose **Copy report** or **Download report (.md)** to share the Markdown. To resume your work later, save a separate copy with **Download audit CSV**. Sharing a report leaves unsaved marks in the page.
+
+### From a saved audit
 
 Run `status` on a downloaded platform CSV to prepare for a review meeting. The Markdown report lists **Follow up** and **Pending** areas for each platform and counts **Reviewed** and **N/A** separately. It includes platforms with no open checks and keeps unverified guidance warnings visible.
 
 ```sh
 node dist/cli.js status --current march.csv
 node dist/cli.js status --current march.csv --format json --fail-on-open
+node dist/cli.js status --current march.csv --area billing --fail-on-open
 ```
 
 Here’s an example with two open Analytics checks.
@@ -233,6 +247,8 @@ Here’s an example with two open Analytics checks.
 > - Reviewed: 3 · N/A: 1
 
 JSON includes the open count, totals for all four marks and a breakdown by platform. Both formats omit the filename and leave the CSV unchanged. A count of zero open checks describes the saved marks only. It cannot confirm live account access.
+
+Use `--area` with `ownership`, `billing`, `access`, `security`, `offboarding` or `evidence` to report on one topic. The command validates the entire file first. The totals and `--fail-on-open` then cover only the selected area. JSON includes an `area` field when you specify one.
 
 By default a valid report exits with code 0. Add `--fail-on-open` to print the same report and exit with code 1 if any check is **Pending** or **Follow up**. An unreadable or invalid CSV exits with code 2 and prints no report. The same 128 KB limit and complete platform requirements apply as for `compare`.
 

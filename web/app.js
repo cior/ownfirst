@@ -26,6 +26,8 @@
   const undo = document.getElementById('undo-audit');
   const redo = document.getElementById('redo-audit');
   const historyStatus = document.getElementById('history-status');
+  const reportArea = document.getElementById('report-area');
+  const reportText = document.getElementById('report-text');
   const recheck = document.getElementById('recheck');
   const recheckPlatforms = document.getElementById('recheck-platforms');
   const recheckArea = document.getElementById('recheck-area');
@@ -113,10 +115,20 @@
     }
   }
 
+  function updateReport() {
+    reportText.value = statusReport(auditRows, 'md', reportArea.value).text;
+  }
+
+  reportArea.addEventListener('change', () => {
+    actionStatus.textContent = '';
+    updateReport();
+  });
+
   function updateAudit() {
     updateSaveStatus();
     document.getElementById('audit-counts').textContent = counts(auditRows.map(row => row.status));
     updateChecklist();
+    updateReport();
     updateRecheck();
     updateFollowUp();
     updateComparison();
@@ -167,6 +179,7 @@
 
   for (const {area} of auditItems) {
     auditArea.add(new Option(area, area));
+    reportArea.add(new Option(area, area));
     questionArea.add(new Option(area, area));
     recheckArea.add(new Option(area, area));
   }
@@ -589,6 +602,8 @@
     markHistory.length = historyIndex = 0;
     updateHistory();
     auditPlatforms.replaceChildren();
+    document.getElementById('report').open = false;
+    reportArea.value = '';
     followUp.open = false;
     questionPlatforms.replaceChildren();
     questionArea.value = '';
@@ -745,6 +760,11 @@
     }
   }
   document.getElementById('copy-message').addEventListener('click', () => copy(messageField));
+  document.getElementById('copy-report').addEventListener('click', () => copy(reportText));
+  document.getElementById('download-report').addEventListener('click', () => {
+    const suffix = reportArea.value ? '-' + reportArea.value.toLowerCase() : '';
+    download(reportText.value, 'text/markdown;charset=utf-8', `ownfirst-status${suffix}.md`);
+  });
   copyQuestions.addEventListener('click', () => copy(followUpDraft));
   copyChanges.addEventListener('click', () => copy(changes));
   document.getElementById('copy-still-open').addEventListener('click', () => copy(stillOpenList));

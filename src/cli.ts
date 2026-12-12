@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,followUpQuestions,auditItems,planRecheck } from './core.js';
 import { readAuditFile, selectAuditRows, writeAuditFile } from './snapshot.js';
-import { auditStatus } from './status.js';
+import { statusReport } from './status.js';
 import { compareAudits } from './compare.js';
 import { mergeAudits } from './merge.js';
 import { buildUi } from './ui.js';
@@ -11,7 +11,7 @@ ownfirst generate --platforms ga4,gtm --client NAME --agency NAME --format md|ht
 ownfirst message --platforms ga4,gtm --client NAME --agency NAME
 ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
-ownfirst status --current FILE [--format md|json] [--fail-on-open]
+ownfirst status --current FILE [--area AREA] [--format md|json] [--fail-on-open]
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
 ownfirst compare --earlier FILE --current FILE [--format md|json] [--still-open]
@@ -40,7 +40,7 @@ async function main(args:string[]):Promise<number>{
    message: ['--platforms', '--client', '--agency'],
    ui: ['--out'],
    audit: ['--format', '--platforms'],
-   status: ['--current', '--format', '--fail-on-open'],
+   status: ['--current', '--area', '--format', '--fail-on-open'],
    recheck: ['--current', '--platforms', '--area', '--include-na', '--out'],
    questions: ['--current', '--platforms', '--area'],
    compare: ['--earlier', '--current', '--format', '--still-open'],
@@ -66,9 +66,8 @@ async function main(args:string[]):Promise<number>{
      return platform;
    });
  };
- if (command === 'questions' || command === 'recheck') {
+ if (command === 'questions' || command === 'recheck' || command === 'status') {
    const rows = readAuditFile(requireString('--current'), 'current', ps.flatMap(platformAudit));
-   const selected = '--platforms' in flags ? selectAuditRows(rows, selectPlatforms().map(p => p.name)) : rows;
    let area = '';
    if ('--area' in flags) {
      const requested = requireString('--area').trim().toLowerCase();
@@ -76,6 +75,14 @@ async function main(args:string[]):Promise<number>{
      if (!match) throw new Error(`Choose an area from ${auditItems.map(item => item.area).join(', ')}`);
      area = match.area;
    }
+   if (command === 'status') {
+     const format = flags['--format'] ?? 'md';
+     if (format !== 'md' && format !== 'json') throw new Error('status format must be md or json');
+     const report = statusReport(rows, format, area);
+     process.stdout.write(report.text);
+     return flags['--fail-on-open'] && report.open > 0 ? 1 : 0;
+   }
+   const selected = '--platforms' in flags ? selectAuditRows(rows, selectPlatforms().map(p => p.name)) : rows;
    if (command === 'recheck') {
      const {marks, changes} = planRecheck(rows, selected, area, flags['--include-na'] === true);
      const output = '--out' in flags ? requireString('--out') : undefined;
@@ -88,13 +95,6 @@ async function main(args:string[]):Promise<number>{
    if (draft) console.log(draft);
    else console.error(`No checks marked Follow up for the selected platforms${area ? ' in ' + area : ''}.`);
    return 0;
- }
- if (command === 'status') {
-   const format = flags['--format'] ?? 'md';
-   if (format !== 'md' && format !== 'json') throw new Error('status format must be md or json');
-   const report = auditStatus(requireString('--current'), ps.flatMap(platformAudit), format);
-   process.stdout.write(report.text);
-   return flags['--fail-on-open'] && report.open > 0 ? 1 : 0;
  }
  if (command === 'compare') {
    const format = flags['--format'] ?? 'md';

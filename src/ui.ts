@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareAuditRows, openCheckLines } from './compare.js';
 import { mergeDecision } from './merge.js';
-import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, followUpQuestions, html } from './core.js';
+import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, followUpQuestions, planRecheck, html } from './core.js';
 
 const assets = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 /** Produce a fully offline document. Data is encoded for safe embedding in a script element. */
@@ -79,6 +79,22 @@ export function buildUi(platforms: Platform[]): string {
 <button type="button" class="secondary" id="redo-audit" disabled>Redo</button>
 </div>
 <p class="audit-note" id="history-status" role="status"></p>
+<details id="recheck">
+<summary>Start a repeat review</summary>
+<p class="audit-note">Save a full CSV first to keep the previous review. Move Reviewed checks back to Pending for the selection below. Follow up stays open. Checklist filters don’t limit this selection.</p>
+<fieldset id="recheck-selection">
+<legend>Platforms to review again</legend>
+<div id="recheck-platforms" class="platforms"></div>
+</fieldset>
+<div class="area-picker">
+<label for="recheck-area">Area to review again</label>
+<select id="recheck-area"><option value="">All areas</option></select>
+</div>
+<label class="audit-note"><input type="checkbox" id="recheck-na"> Also reopen N/A checks</label>
+<p class="audit-note" id="recheck-count" role="status"></p>
+<textarea id="recheck-list" readonly aria-label="Checks that will move to Pending" hidden></textarea>
+<button type="button" class="secondary" id="apply-recheck" aria-describedby="recheck-count" disabled>Move to Pending</button>
+</details>
 <p class="audit-note">Mark a check <strong>Follow up</strong> to draft questions for your client.</p>
 <details id="follow-up" hidden>
 <summary>Client follow-up questions</summary>
@@ -134,5 +150,6 @@ const compareAuditRows = ${compareAuditRows.toString()};
 const openCheckLines = ${openCheckLines.toString()};
 const mergeDecision = ${mergeDecision.toString()};
 const followUpQuestions = ${followUpQuestions.toString()};
+const planRecheck = ${planRecheck.toString()};
 const guide = ${guide.toString()}; const clientMessage = ${clientMessage.toString()}; const html = ${html.toString()};\n${js}</script></body></html>`;
 }

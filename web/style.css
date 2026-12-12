@@ -8,20 +8,23 @@
 #unsaved-audit{background:#fff5e7;color:#744518;border-radius:8px;padding:12px;font-size:12px;line-height:1.5}
 #unsaved-audit summary{font-weight:650;cursor:pointer}
 #unsaved-list{margin:8px 0 0;padding-left:18px}
-#comparison,#follow-up,#merge-preview,#assignment{margin-bottom:12px;background:#f4f7f0;border-radius:8px;padding:12px}
-#assignment fieldset,#question-selection{margin:12px 0}
+#comparison,#follow-up,#merge-preview,#assignment,#recheck{margin-bottom:12px;background:#f4f7f0;border-radius:8px;padding:12px}
+#assignment fieldset,#question-selection,#recheck-selection{margin:12px 0}
 #question-status:empty{display:none}
 #return-help{margin-bottom:0}
 #merge-source{margin:0;overflow-wrap:anywhere}
 #merge-details{height:180px;margin-bottom:8px}
-#merge-preview button:disabled,#assignment button:disabled,#audit-history button:disabled,#copy-follow-up:disabled{opacity:.6;cursor:default}
+#recheck button:disabled,#merge-preview button:disabled,#assignment button:disabled,#audit-history button:disabled,#copy-follow-up:disabled{opacity:.6;cursor:default}
 #history-status:empty{display:none}
+#recheck-list{margin-bottom:8px}
+#recheck > label{margin-top:10px}
+#recheck-na{accent-color:#355f4c;vertical-align:middle}
 #merge-choices select{max-width:100%}
 #follow-up-draft{height:210px}
 #comparison-summary{margin:0;overflow-wrap:anywhere}
 #changes{height:165px}
 #audit-platforms details{border-top:1px solid #e1e8df;padding:12px 0}
-#audit-platforms summary,#follow-up summary,#assignment summary,#still-open summary{font-size:13px;font-weight:650;cursor:pointer}
+#audit-platforms summary,#follow-up summary,#assignment summary,#recheck summary,#still-open summary{font-size:13px;font-weight:650;cursor:pointer}
 #audit-platforms .platform-warning{font-size:11px;color:#8b5a36;margin:6px 0}
 .audit-check:not([hidden]){display:flex;align-items:start;gap:12px;margin:14px 0;font-size:12px;line-height:1.5;font-weight:400}
 .audit-check span{flex:1}

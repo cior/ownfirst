@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,followUpQuestions,auditItems } from './core.js';
+import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,followUpQuestions,auditItems,planRecheck } from './core.js';
 import { readAuditFile, selectAuditRows, writeAuditFile } from './snapshot.js';
 import { auditStatus } from './status.js';
 import { compareAudits } from './compare.js';
@@ -12,6 +12,7 @@ ownfirst message --platforms ga4,gtm --client NAME --agency NAME
 ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--format md|json] [--fail-on-open]
+ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
 ownfirst compare --earlier FILE --current FILE [--format md|json] [--still-open]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
@@ -25,7 +26,7 @@ async function main(args:string[]):Promise<number>{
  for (let i = 0; i < rest.length; i++) {
    const key = rest[i]!;
    if (!key.startsWith('--') || Object.hasOwn(flags, key)) throw new Error(`Unexpected or repeated argument: ${key}`);
-   if (key === '--check-links' || key === '--fail-on-open' || key === '--still-open') {
+   if (key === '--check-links' || key === '--fail-on-open' || key === '--still-open' || key === '--include-na') {
      flags[key] = true;
      continue;
    }
@@ -40,6 +41,7 @@ async function main(args:string[]):Promise<number>{
    ui: ['--out'],
    audit: ['--format', '--platforms'],
    status: ['--current', '--format', '--fail-on-open'],
+   recheck: ['--current', '--platforms', '--area', '--include-na', '--out'],
    questions: ['--current', '--platforms', '--area'],
    compare: ['--earlier', '--current', '--format', '--still-open'],
    extract: ['--current', '--platforms', '--out'],
@@ -64,7 +66,7 @@ async function main(args:string[]):Promise<number>{
      return platform;
    });
  };
- if (command === 'questions') {
+ if (command === 'questions' || command === 'recheck') {
    const rows = readAuditFile(requireString('--current'), 'current', ps.flatMap(platformAudit));
    const selected = '--platforms' in flags ? selectAuditRows(rows, selectPlatforms().map(p => p.name)) : rows;
    let area = '';
@@ -73,6 +75,14 @@ async function main(args:string[]):Promise<number>{
      const match = auditItems.find(item => item.area.toLowerCase() === requested);
      if (!match) throw new Error(`Choose an area from ${auditItems.map(item => item.area).join(', ')}`);
      area = match.area;
+   }
+   if (command === 'recheck') {
+     const {marks, changes} = planRecheck(rows, selected, area, flags['--include-na'] === true);
+     const output = '--out' in flags ? requireString('--out') : undefined;
+     if (output) writeAuditFile(output, auditCsv(rows.map((row, i) => ({...row, status: marks[i]!}))));
+     console.log([output ? 'Wrote full audit CSV.' : 'Preview only. Use --out to save a new CSV.',
+       `Checks moving to Pending: ${changes.length}`, ...changes].join('\n'));
+     return 0;
    }
    const draft = followUpQuestions(selected, area);
    if (draft) console.log(draft);

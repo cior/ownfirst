@@ -53,6 +53,19 @@ export function platformAudit(platform: Platform): AuditRow[] {
   }));
 }
 
+export function planRecheck(rows: AuditRow[], selected: AuditRow[], area: string, includeNA: boolean) {
+  const platforms = new Set(selected.map(row => row.platform));
+  const changes: string[] = [];
+  const marks = rows.map(row => {
+    if (!platforms.has(row.platform) || (area && row.area !== area)) return row.status;
+    if (row.status !== 'Reviewed' && !(includeNA && row.status === 'N/A')) return row.status;
+    const warning = row.unverified ? ' (Unverified guidance)' : '';
+    changes.push(`- ${row.platform}${warning} — ${row.area}: ${row.status} → Pending`);
+    return 'Pending' as const;
+  });
+  return {marks, changes};
+}
+
 export function followUpQuestions(rows: AuditRow[], areaFilter = ''): string {
   const flagged = rows.filter(row => row.status === 'Follow up' && (!areaFilter || row.area === areaFilter));
   if (!flagged.length) return '';

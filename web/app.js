@@ -26,6 +26,11 @@
   const undo = document.getElementById('undo-audit');
   const redo = document.getElementById('redo-audit');
   const historyStatus = document.getElementById('history-status');
+  const recheck = document.getElementById('recheck');
+  const recheckPlatforms = document.getElementById('recheck-platforms');
+  const recheckArea = document.getElementById('recheck-area');
+  const recheckNA = document.getElementById('recheck-na');
+  const applyRecheck = document.getElementById('apply-recheck');
   const markHistory = [];
   let historyIndex = 0;
   const assignment = document.getElementById('assignment');
@@ -112,6 +117,7 @@
     updateSaveStatus();
     document.getElementById('audit-counts').textContent = counts(auditRows.map(row => row.status));
     updateChecklist();
+    updateRecheck();
     updateFollowUp();
     updateComparison();
     updateMergePreview();
@@ -162,6 +168,7 @@
   for (const {area} of auditItems) {
     auditArea.add(new Option(area, area));
     questionArea.add(new Option(area, area));
+    recheckArea.add(new Option(area, area));
   }
   for (const status of statuses) auditStatus.add(new Option(status, status));
   for (const picker of [auditArea, auditStatus]) {
@@ -174,8 +181,8 @@
   function updateFollowUp() {
     followUp.hidden = !auditRows.some(row => row.status === 'Follow up');
     if (followUp.hidden) followUp.open = false;
-    const selected = new Set(Array.from(questionPlatforms.querySelectorAll('input:checked'), box => box.value));
-    const rows = auditRows.filter(row => selected.has(row.platformId) && row.status === 'Follow up');
+    const selected = selectedRows(questionPlatforms);
+    const rows = selected.filter(row => row.status === 'Follow up');
     for (const option of questionArea.options) {
       const count = option.value ? rows.filter(row => row.area === option.value).length : rows.length;
       option.textContent = `${option.value || 'All areas'} (${count})`;
@@ -184,7 +191,7 @@
     followUpDraft.value = draft;
     followUpDraft.hidden = copyQuestions.disabled = !draft;
     document.getElementById('question-status').textContent = draft ? ''
-      : selected.size ? 'No follow-ups match this selection.'
+      : selected.length ? 'No follow-ups match this selection.'
       : 'Select a platform to draft questions.';
   }
   for (const picker of [questionPlatforms, questionArea]) {
@@ -231,9 +238,33 @@
     changes.hidden = copyChanges.hidden = !lines.length;
   }
 
-  function assignedRows() {
-    const ids = new Set(Array.from(assignmentPlatforms.querySelectorAll('input:checked'), box => box.value));
+  function selectedRows(container) {
+    const ids = new Set(Array.from(container.querySelectorAll('input:checked'), box => box.value));
     return auditRows.filter(row => ids.has(row.platformId));
+  }
+
+  function updateRecheck() {
+    const selected = selectedRows(recheckPlatforms);
+    const plan = planRecheck(auditRows, selected, recheckArea.value, recheckNA.checked);
+    const list = document.getElementById('recheck-list');
+    list.value = plan.changes.join('\n');
+    list.hidden = applyRecheck.disabled = !plan.changes.length;
+    document.getElementById('recheck-count').textContent = selected.length
+      ? `Checks moving to Pending: ${plan.changes.length}`
+      : 'Select at least one platform.';
+    return plan;
+  }
+  recheck.addEventListener('change', updateRecheck);
+  applyRecheck.addEventListener('click', () => {
+    const {marks, changes} = updateRecheck();
+    if (!changes.length) return;
+    applyMarks(marks, 'repeat review');
+    historyStatus.textContent = `Moved to Pending: ${changes.length}. Download the full audit CSV to keep this review.`;
+    undo.focus();
+  });
+
+  function assignedRows() {
+    return selectedRows(assignmentPlatforms);
   }
 
   function updateAssignment() {
@@ -561,6 +592,11 @@
     followUp.open = false;
     questionPlatforms.replaceChildren();
     questionArea.value = '';
+    recheck.open = false;
+    recheckPlatforms.replaceChildren();
+    recheckArea.value = '';
+    recheckNA.checked = false;
+    document.getElementById('recheck-selection').hidden = platforms.length < 2;
     document.getElementById('question-selection').hidden = platforms.length < 2;
     assignment.hidden = platforms.length < 2;
     assignment.open = false;
@@ -571,9 +607,11 @@
     auditRows = [];
     earlierAudit = undefined;
     for (const platform of platforms) {
-      const option = platformOption(platform, 'question');
-      option.querySelector('input').checked = true;
-      questionPlatforms.append(option);
+      for (const [container, field] of [[questionPlatforms, 'question'], [recheckPlatforms, 'recheck']]) {
+        const option = platformOption(platform, field);
+        option.querySelector('input').checked = true;
+        container.append(option);
+      }
       if (!assignment.hidden) assignmentPlatforms.append(platformOption(platform, 'assigned'));
       // Adding a platform can shift every row in the checklist.
       const rows = previousRows.filter(row => row.platformId === platform.id);

@@ -62,6 +62,24 @@ Removing a platform discards its marks, even if you add it back later. Changing 
 
 For a blank worksheet, add `--platforms` to `audit`. Selecting `ga4,gtm` produces 12 checks in that order. Markdown uses unchecked boxes. CSV and JSON start each check at `Pending`. Omit `--platforms` for the original six general checks.
 
+## Start a repeat review
+
+If you revisit billing each quarter, you can reopen just the billing checks you previously marked **Reviewed**. **Pending** and **Follow up** stay open. **N/A** stays unchanged unless you choose to reopen it.
+
+1. Keep your previous full CSV so you can compare the two reviews. Use **Resume from audit CSV** to pick up a saved review.
+2. Open **Start a repeat review** below the audit totals. Choose the platforms and select **Billing** under **Area to review again**. Select **Also reopen N/A checks** if you want to reconsider whether they apply.
+3. Check the preview, which includes matching checks hidden by checklist filters. Choose **Move to Pending**. **Undo repeat review** reverses the whole batch.
+4. Choose **Download audit CSV** to save the full review under a new name.
+
+On the command line, preview the selection first. Add `--out` to write a new full CSV. Other platforms and areas keep their marks.
+
+```sh
+node dist/cli.js recheck --current march.csv --platforms ga4,gtm --area billing
+node dist/cli.js recheck --current march.csv --platforms ga4,gtm --area billing --out june.csv
+```
+
+Omit `--platforms` for all platforms and `--area` for all areas. Add `--include-na` to reopen **N/A** checks too. The command validates the entire input and refuses to overwrite a file. With zero matches, `--out` still writes a full CSV with the same marks.
+
 ## Find open checks across platforms
 
 In the offline builder, choose **Open checks** under **Filter by status** to see everything marked **Pending** or **Follow up**. You can also select a single mark. For example, choose **Follow up** and set **Review by area** to **Billing** to see which platforms still need a billing answer.

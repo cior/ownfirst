@@ -28,8 +28,13 @@ export function buildUi(platforms: Platform[]): string {
 <section class="result-section" aria-labelledby="audit-title">
 <h3 id="audit-title">Day-one ownership audit</h3>
 <p class="audit-note" id="audit-help">Download your marks before closing this page. On a fresh page, use Resume from audit CSV. Here, Restore audit CSV requires the same platforms. It omits both names, so check that the file belongs to this client.</p>
+<details id="unsaved-audit" hidden>
+<summary>Review unsaved changes</summary>
+<ul id="unsaved-list"></ul>
+</details>
+<p class="audit-note" id="save-status" role="status"></p>
 <div class="actions">
-<button type="button" class="secondary" id="download-audit">Download audit CSV</button>
+<button type="button" class="secondary" id="download-audit" aria-describedby="save-status">Download audit CSV</button>
 <button type="button" class="secondary" id="restore-audit" aria-describedby="audit-help">Restore audit CSV</button>
 <input type="file" id="audit-file" accept=".csv,text/csv" aria-label="Audit CSV" hidden>
 <button type="button" class="secondary" id="compare-audit" aria-describedby="compare-help">Compare earlier CSV</button>

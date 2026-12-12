@@ -1684,6 +1684,118 @@ test('a pending CSV read cannot overwrite a newer edit or a different guide', as
   assert.match(get('#guide').value, /Another Bakery/);
 });
 
+function warnsOnExit(window) {
+  const event = new window.Event('beforeunload', {cancelable: true});
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+test('unsaved edits follow the full CSV across filters, assignment exports and history', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, compare} = await restoreFixture(t, platforms);
+  const panel = get('#unsaved-audit');
+  const list = get('#unsaved-list');
+  const mark = get('#audit-platforms select');
+  const change = value => {
+    mark.value = value;
+    mark.dispatchEvent(new window.Event('change'));
+  };
+  assert.ok(panel.hidden);
+  assert.equal(warnsOnExit(window), false);
+  change('Reviewed');
+  change('Follow up');
+  get('#audit-area').value = 'Billing';
+  get('#audit-area').dispatchEvent(new window.Event('change'));
+  await compare(audit('csv', platforms).replace('Pending', 'Follow up'));
+  get('[name=assigned][value=ga4]').click();
+  await downloadAudit(window, get, '#download-assignment');
+  assert.equal(warnsOnExit(window), true);
+  assert.equal(panel.hidden, false);
+  assert.equal(list.textContent, 'Google Analytics 4 — Ownership: Pending → Follow up');
+  assert.match(get('#save-status').textContent, /^1 unsaved change\./);
+  panel.open = true;
+  await downloadAudit(window, get);
+  assert.equal(warnsOnExit(window), false);
+  assert.ok(panel.hidden && !panel.open);
+  assert.equal(list.textContent, '');
+  assert.match(get('#save-status').textContent, /Check that the download finished/);
+  get('#undo-audit').click();
+  assert.match(list.textContent, /Follow up → Reviewed/);
+  assert.equal(warnsOnExit(window), true);
+  get('#redo-audit').click();
+  assert.equal(warnsOnExit(window), false);
+  change('Pending');
+  assert.equal(warnsOnExit(window), true);
+  change('Follow up');
+  assert.equal(warnsOnExit(window), false);
+});
+
+test('resume and restore set the baseline only after confirmation, including after a merge', async t => {
+  const platforms = loadPlatforms().filter(p => p.id === 'ga4');
+  const {window, get, resume, chooseFile} = await setupFixture(t, platforms);
+  const blank = audit('csv', platforms);
+  const marked = blank.replace('Pending', 'Reviewed');
+  window.confirm = () => true;
+  await resume(marked);
+  assert.equal(warnsOnExit(window), false);
+  assert.match(get('#save-status').textContent, /Matches the loaded/);
+  await chooseFile(get('#merge-file'), blank.replaceAll('Pending', 'Follow up'));
+  assert.equal(warnsOnExit(window), false);
+  get('#fill-pending').click();
+  assert.equal(warnsOnExit(window), true);
+  assert.equal(get('#unsaved-list').children.length, 5);
+  await chooseFile(get('#audit-file'), 'invalid');
+  window.confirm = () => false;
+  await chooseFile(get('#audit-file'), blank);
+  assert.equal(warnsOnExit(window), true);
+  assert.equal(get('#unsaved-list').children.length, 5);
+  window.confirm = () => true;
+  await chooseFile(get('#audit-file'), blank);
+  assert.equal(warnsOnExit(window), false);
+  get('#undo-audit').click();
+  assert.match(get('#save-status').textContent, /^6 unsaved changes/);
+  assert.equal(warnsOnExit(window), true);
+  get('#redo-audit').click();
+  assert.equal(warnsOnExit(window), false);
+});
+
+test('platform changes and edits back to Pending survive regrouping and canceled guide resets', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, resume} = await setupFixture(t, platforms);
+  const submit = () => get('#builder').requestSubmit();
+  const list = get('#unsaved-list');
+  window.confirm = () => true;
+  await resume(audit('csv', platforms.filter(p => p.id === 'hosting')).replace('Pending', 'Reviewed'));
+  get('[name=platform][value=ga4]').click();
+  submit();
+  assert.equal(warnsOnExit(window), true);
+  get('[name=platform][value=ga4]').click();
+  submit();
+  assert.equal(warnsOnExit(window), false);
+  const mark = get('#audit-platforms select');
+  mark.value = 'Pending';
+  mark.dispatchEvent(new window.Event('change'));
+  get('[name=platform][value=ga4]').click();
+  submit();
+  assert.match(list.textContent, /Added Google Analytics 4/);
+  assert.match(list.textContent, /Hosting — Ownership: Reviewed → Pending/);
+  window.confirm = () => false;
+  get('[name=platform][value=hosting]').click();
+  submit();
+  assert.ok(get('[name=platform][value=hosting]').checked);
+  assert.equal(warnsOnExit(window), true);
+  window.confirm = () => true;
+  get('[name=platform][value=hosting]').click();
+  submit();
+  assert.match(list.textContent, /Removed Hosting from the audit/);
+  assert.equal(warnsOnExit(window), true);
+  get('#client').value = 'Other demo';
+  submit();
+  assert.equal(warnsOnExit(window), false);
+  assert.equal(list.textContent, '');
+  assert.equal(get('#save-status').textContent, '');
+});
+
 test('undo and redo track individual marks across filters, comparisons and exports', async t => {
   const platforms = loadPlatforms().filter(p => p.id === 'ga4');
   const {window, get, compare} = await restoreFixture(t, platforms);

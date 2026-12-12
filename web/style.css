@@ -4,6 +4,10 @@
 .audit-note,#audit-counts,#restore-status{font-size:12px;line-height:1.5;color:#486052}
 #restore-status:empty{display:none}
 #audit-counts{font-weight:600}
+#save-status:empty{display:none}
+#unsaved-audit{background:#fff5e7;color:#744518;border-radius:8px;padding:12px;font-size:12px;line-height:1.5}
+#unsaved-audit summary{font-weight:650;cursor:pointer}
+#unsaved-list{margin:8px 0 0;padding-left:18px}
 #comparison,#follow-up,#merge-preview,#assignment{margin-bottom:12px;background:#f4f7f0;border-radius:8px;padding:12px}
 #assignment fieldset,#question-selection{margin:12px 0}
 #question-status:empty{display:none}

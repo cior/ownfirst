@@ -36,6 +36,7 @@
   let rendered = '';
   let currentSetup;
   let auditRows = [];
+  let lastFullCsv;
   let earlierAudit;
   let teammateAudit;
   let revision = 0;
@@ -46,7 +47,69 @@
     ).join(' · ');
   }
 
+  // Keep values independent of mutable rows and of the optional earlier-CSV comparison.
+  function rememberCsv(rows, exported = false) {
+    const platforms = new Map();
+    for (const row of rows) {
+      if (!platforms.has(row.platformId)) {
+        platforms.set(row.platformId, {name: row.platform, marks: new Map()});
+      }
+      platforms.get(row.platformId).marks.set(row.area, row.status);
+    }
+    lastFullCsv = {platforms, exported};
+  }
+
+  function previousMark(row) {
+    return lastFullCsv?.platforms.get(row.platformId)?.marks.get(row.area) ?? 'Pending';
+  }
+
+  function warnBeforeLeaving(event) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+
+  function unsavedChanges() {
+    const edits = [];
+    if (lastFullCsv) {
+      const current = new Map(auditRows.map(row => [row.platformId, row.platform]));
+      for (const [id, name] of current) {
+        if (!lastFullCsv.platforms.has(id)) edits.push(`Added ${name} to the audit`);
+      }
+      for (const [id, {name}] of lastFullCsv.platforms) {
+        if (!current.has(id)) edits.push(`Removed ${name} from the audit`);
+      }
+    }
+    for (const row of auditRows) {
+      const before = previousMark(row);
+      if (before !== row.status) edits.push(`${row.platform} — ${row.area}: ${before} → ${row.status}`);
+    }
+    return edits;
+  }
+
+  function updateSaveStatus() {
+    const edits = unsavedChanges();
+    const panel = document.getElementById('unsaved-audit');
+    const status = document.getElementById('save-status');
+    document.getElementById('unsaved-list').replaceChildren(...edits.map(text => {
+      const item = document.createElement('li');
+      item.textContent = text;
+      return item;
+    }));
+    panel.hidden = !edits.length;
+    if (edits.length) {
+      status.textContent = `${edits.length} unsaved ${edits.length === 1 ? 'change' : 'changes'}. Download the full audit CSV before leaving.`;
+      window.addEventListener('beforeunload', warnBeforeLeaving);
+    } else {
+      panel.open = false;
+      status.textContent = !lastFullCsv ? '' : lastFullCsv.exported
+        ? 'Matches the last export. Check that the download finished before closing.'
+        : 'Matches the loaded audit CSV.';
+      window.removeEventListener('beforeunload', warnBeforeLeaving);
+    }
+  }
+
   function updateAudit() {
+    updateSaveStatus();
     document.getElementById('audit-counts').textContent = counts(auditRows.map(row => row.status));
     updateChecklist();
     updateFollowUp();
@@ -346,7 +409,7 @@
     const {marks, additions} = mergePlan();
     if (!additions.length) return;
     applyMarks(marks, 'fill');
-    restoreStatus.textContent = `Filled pending checks: ${additions.length}. Download a new audit CSV to save your marks.`;
+    restoreStatus.textContent = `Filled pending checks: ${additions.length}.`;
     document.getElementById('close-merge').focus();
   });
   applyMerge.addEventListener('click', () => {
@@ -355,7 +418,7 @@
     if (conflicts.some(({index}) => !teammateAudit.choices.has(index))) return;
     closeMerge();
     const changed = applyMarks(marks, 'merge');
-    restoreStatus.textContent = `Merge complete. Checks changed: ${changed}. Download a new audit CSV to save your marks.`;
+    restoreStatus.textContent = `Merge complete. Checks changed: ${changed}.`;
     document.getElementById('download-audit').focus();
   });
   document.getElementById('close-merge').addEventListener('click', () => {
@@ -460,6 +523,7 @@
         return;
       }
       earlierAudit = undefined;
+      rememberCsv(rows);
       applyMarks(marks, 'CSV restore');
       restoreStatus.textContent = `Restored ${marks.length} checks from CSV.`;
     };
@@ -478,6 +542,7 @@
       return;
     }
     for (const box of platformList.querySelectorAll('input')) box.checked = ids.has(box.value);
+    rememberCsv(rows);
     buildAudit(platforms, rows);
     showGuide(platforms, {client, agency, ids: [...ids]});
     restoreStatus.textContent = `Resumed ${rows.length} checks from CSV.`;
@@ -585,13 +650,14 @@
     if (JSON.stringify(setup) !== JSON.stringify(currentSetup)) {
       const sameNames = currentSetup && currentSetup.client === client && currentSetup.agency === agency;
       const discarded = auditRows.filter(row =>
-        row.status !== 'Pending' && (!sameNames || !selected.has(row.platformId))
+        (row.status !== 'Pending' || previousMark(row) !== 'Pending') && (!sameNames || !selected.has(row.platformId))
       );
       const affected = new Set(discarded.map(row => row.platform));
       const warning = sameNames
         ? `Discard audit marks for ${[...affected].join(', ')}?`
         : 'Start a new guide and discard all audit marks?';
-      if (discarded.length && !window.confirm(`${warning} Cancel to return to the previous guide and download its CSV.`)) {
+      if ((discarded.length || (!sameNames && unsavedChanges().length)) &&
+          !window.confirm(`${warning} Cancel to return to the previous guide and download its CSV.`)) {
         document.getElementById('client').value = currentSetup.client;
         document.getElementById('agency').value = currentSetup.agency;
         for (const input of form.querySelectorAll('input[name="platform"]')) {
@@ -606,6 +672,7 @@
         formStatus.textContent = 'Kept marks for platforms still selected. New platforms start at Pending.';
         if (earlierAudit) formStatus.textContent += ' Cleared the previous CSV comparison.';
       }
+      if (!sameNames) lastFullCsv = undefined;
       buildAudit(platforms, sameNames ? auditRows : []);
     }
     showGuide(platforms, setup);
@@ -627,7 +694,7 @@
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; document.body.append(anchor); anchor.click(); anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    actionStatus.textContent = `Downloaded ${filename}.`;
+    actionStatus.textContent = `Requested download of ${filename}.`;
   }
   async function copy(field) {
     try {
@@ -649,7 +716,11 @@
     actionStatus.textContent = '';
     document.getElementById('compare-audit').focus();
   });
-  document.getElementById('download-audit').addEventListener('click', () => download(auditCsv(auditRows), 'text/csv;charset=utf-8', 'ownfirst-audit.csv'));
+  document.getElementById('download-audit').addEventListener('click', () => {
+    download(auditCsv(auditRows), 'text/csv;charset=utf-8', 'ownfirst-audit.csv');
+    rememberCsv(auditRows, true);
+    updateSaveStatus();
+  });
   document.getElementById('copy-guide').addEventListener('click', () => copy(guideField));
   document.getElementById('download-md').addEventListener('click', () => download(rendered, 'text/markdown;charset=utf-8', 'ownfirst-guide.md'));
   document.getElementById('download-html').addEventListener('click', () => download(html(rendered), 'text/html;charset=utf-8', 'ownfirst-guide.html'));

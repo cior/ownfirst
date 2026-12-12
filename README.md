@@ -30,6 +30,14 @@ After creating a guide in the offline builder, expand a platform under **Day-one
 
 Use **Download audit CSV** before closing or reloading the page. The CSV includes the platform, area, check, current status and any unverified guidance warning. Marks live only in the open page unless you download a copy.
 
+### Review unsaved changes
+
+Expand **Review unsaved changes** beside the CSV controls to see each changed mark, including checks hidden by filters. A new audit starts with every check at **Pending**. After you resume, restore or export a full audit CSV, the list shows differences from that CSV, including added and removed platforms. For example, reopening a reviewed check shows **Reviewed → Pending**.
+
+Undoing an edit or changing a mark back removes it from the list. Comparing an earlier CSV, previewing a teammate’s file or downloading an assignment leaves the list intact. Applying teammate edits updates it.
+
+While changes remain, the page requests a browser warning on close or reload. Some browsers skip this warning. **Download audit CSV** resets the list when the page requests the download. Check that the file finished downloading before you leave. If you canceled the download, select **Download audit CSV** again.
+
 ### Undo a mark or a batch of changes
 
 Use **Undo** below the audit totals to reverse the last change. For example, if you restored the wrong CSV, **Undo CSV restore** brings back all your previous marks, including checks hidden by filters. **Fill pending checks** and **Apply merged marks** each count as one step too.

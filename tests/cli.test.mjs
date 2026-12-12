@@ -168,6 +168,79 @@ async function restoreFixture(t, platforms) {
   return {window, get, restore, compare, values};
 }
 
+test('client questions group only flagged checks and keep warnings specific to those platforms', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'gtm', 'hosting', 'meta'].includes(p.id));
+  const {window, get, compare, values} = await restoreFixture(t, platforms);
+  const panel = get('#follow-up');
+  const draft = get('#follow-up-draft');
+  assert.ok(panel.hidden);
+  const mark = (label, value) => {
+    const select = get(`select[aria-label="${label} status"]`);
+    select.value = value;
+    select.dispatchEvent(new window.Event('change'));
+  };
+  mark('Google Analytics 4 — Billing', 'Follow up');
+  mark('Google Tag Manager — Billing', 'Follow up');
+  mark('Google Tag Manager — Access', 'Reviewed');
+  mark('Hosting — Ownership', 'Follow up');
+  mark('Hosting — Billing', 'N/A');
+  mark('Hosting — Offboarding', 'Follow up');
+  assert.equal(panel.hidden, false);
+  panel.open = true;
+  const before = values();
+  await compare(audit('csv', platforms).replaceAll('Pending', 'Follow up'));
+  assert.deepEqual(draft.value.split('\n').filter(line => line.startsWith('- ')), [
+    '- Hosting — Who on your team holds owner or administrator access?',
+    '- Google Analytics 4, Google Tag Manager — Who manages billing and renewals?',
+    '- Hosting — Who will remove our access and check that your team can still sign in?'
+  ]);
+  assert.equal(draft.value.match(/Unverified guidance for Hosting/g).length, 1);
+  assert.match(draft.value, /leave out passwords/);
+  assert.doesNotMatch(draft.value, /Meta|Demo Bakery|Demo Studio|review\.csv/);
+  let copied;
+  Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+  get('#copy-follow-up').click();
+  assert.equal(copied, draft.value);
+  assert.deepEqual(values(), before);
+  mark('Hosting — Ownership', 'Reviewed');
+  mark('Hosting — Offboarding', 'N/A');
+  assert.doesNotMatch(draft.value, /Hosting|Unverified/);
+  mark('Google Analytics 4 — Billing', 'Reviewed');
+  assert.doesNotMatch(draft.value, /Analytics/);
+  assert.match(draft.value, /Tag Manager/);
+  mark('Google Tag Manager — Billing', 'Pending');
+  assert.ok(panel.hidden);
+  assert.equal(panel.open, false);
+  assert.equal(draft.value, '');
+});
+
+test('restored follow-ups cover every area, support manual copy and clear on a new guide', async t => {
+  const platforms = loadPlatforms().filter(p => p.id === 'ga4');
+  const {window, get, restore} = await restoreFixture(t, platforms);
+  window.confirm = () => true;
+  const csv = audit('csv', platforms);
+  await restore(csv.replaceAll('Pending', 'Follow up'));
+  const draft = get('#follow-up-draft');
+  const questions = draft.value.split('\n').filter(line => line.startsWith('- '));
+  assert.equal(questions.length, get('#audit-platforms').querySelectorAll('select').length);
+  assert.ok(questions.every(line => /^- Google Analytics 4 — .+\?$/.test(line)));
+  assert.equal(new Set(questions).size, questions.length);
+  get('#follow-up').open = true;
+  get('#copy-follow-up').click();
+  assert.equal(window.document.activeElement, draft);
+  assert.equal(draft.selectionStart, 0);
+  assert.equal(draft.selectionEnd, draft.value.length);
+  await restore(csv);
+  assert.equal(draft.value, '');
+  assert.ok(get('#follow-up').hidden);
+  await restore(csv.replace('Pending', 'Follow up'));
+  assert.match(draft.value, /owner or administrator/);
+  get('#client').value = 'Another Bakery';
+  get('#builder').requestSubmit();
+  assert.ok(get('#follow-up').hidden);
+  assert.equal(draft.value, '');
+});
+
 test('compare matches sorted rows without replacing marks and copies only changes with warnings', async t => {
   const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
   const {window, get, compare, values} = await restoreFixture(t, platforms);

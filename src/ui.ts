@@ -31,6 +31,12 @@ export function buildUi(platforms: Platform[]): string {
 <p class="audit-note" id="compare-help">Compare an earlier CSV for this client with your current marks. Comparing leaves all marks unchanged.</p>
 <p id="restore-status" role="status"></p>
 <p id="audit-counts" role="status"></p>
+<p class="audit-note">Mark a check <strong>Follow up</strong> to draft questions for your client.</p>
+<details id="follow-up" hidden>
+<summary>Client follow-up questions</summary>
+<textarea id="follow-up-draft" readonly aria-label="Client follow-up draft"></textarea>
+<button type="button" class="text-button" id="copy-follow-up">Copy questions</button>
+</details>
 <div id="comparison" hidden>
 <p class="audit-note" id="comparison-summary" role="status"></p>
 <textarea id="changes" readonly aria-label="Changed checks from earlier CSV to current review"></textarea>

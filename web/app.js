@@ -5,6 +5,8 @@
   const actionStatus = document.getElementById('action-status');
   const guideField = document.getElementById('guide');
   const messageField = document.getElementById('message');
+  const followUp = document.getElementById('follow-up');
+  const followUpDraft = document.getElementById('follow-up-draft');
   const changes = document.getElementById('changes');
   const copyChanges = document.getElementById('copy-changes');
   const restoreStatus = document.getElementById('restore-status');
@@ -14,6 +16,14 @@
   let earlierAudit;
   let revision = 0;
   const statuses = ['Pending', 'Reviewed', 'Follow up', 'N/A'];
+  const questions = {
+    Ownership: 'Who on your team holds owner or administrator access?',
+    Billing: 'Who manages billing and renewals?',
+    Access: 'Which people and integrations still need access, and for what work?',
+    Security: 'Has your team checked sign-in protection and account recovery with a backup contact?',
+    Offboarding: 'Who will remove our access and check that your team can still sign in?',
+    Evidence: 'Who reviewed this, when did they review it, and who will handle any next steps?'
+  };
 
   function counts(marks) {
     return statuses.map(status =>
@@ -23,7 +33,29 @@
 
   function updateAudit() {
     document.getElementById('audit-counts').textContent = counts(auditRows.map(row => row.status));
+    updateFollowUp();
     updateComparison();
+  }
+
+  function updateFollowUp() {
+    const flagged = auditRows.filter(row => row.status === 'Follow up');
+    followUp.hidden = !flagged.length;
+    if (!flagged.length) {
+      followUp.open = false;
+      followUpDraft.value = '';
+      return;
+    }
+    const lines = ['Could you help us confirm the following items for each platform listed?', ''];
+    for (const {area} of auditItems) {
+      const names = flagged.filter(row => row.area === area).map(row => row.platform);
+      if (names.length) lines.push(`- ${names.join(', ')} — ${questions[area]}`);
+    }
+    const warnings = new Set(flagged.filter(row => row.unverified).map(row => row.platform));
+    if (warnings.size) {
+      lines.push('', `Unverified guidance for ${[...warnings].join(', ')}. Please check the provider’s current instructions.`);
+    }
+    lines.push('', 'Please leave out passwords, codes, tokens and payment details.');
+    followUpDraft.value = lines.join('\n');
   }
 
   function updateComparison() {
@@ -252,6 +284,7 @@
     }
   }
   document.getElementById('copy-message').addEventListener('click', () => copy(messageField));
+  document.getElementById('copy-follow-up').addEventListener('click', () => copy(followUpDraft));
   copyChanges.addEventListener('click', () => copy(changes));
   document.getElementById('clear-comparison').addEventListener('click', () => {
     earlierAudit = undefined;

@@ -36,6 +36,14 @@ You can sort the rows or edit the status column in a spreadsheet. Keep the origi
 
 For a blank worksheet, add `--platforms` to `audit`. Selecting `ga4,gtm` produces 12 checks in that order. Markdown uses unchecked boxes. CSV and JSON start each check at `Pending`. Omit `--platforms` for the original six general checks.
 
+## Ask the client about open questions
+
+Mark a check **Follow up**, then open **Client follow-up questions** above the platform list. If you flag billing for both Analytics and Tag Manager, the draft asks once for both platforms.
+
+> Google Analytics 4, Google Tag Manager — Who manages billing and renewals?
+
+Review the draft and choose **Copy questions**. It includes only checks currently marked **Follow up**, keeps any relevant unverified guidance warnings and omits both names. Editing marks or restoring a CSV updates the draft. Clearing the last follow-up removes it. Nothing is sent automatically.
+
 ## Share what changed since the last review
 
 With your current marks on screen, choose **Compare earlier CSV** and select a previous export for the same client and platforms. Check the file carefully because the CSV contains no client name. Comparing keeps your current marks intact and uses the same file checks as restoring.

@@ -68,6 +68,90 @@ test('scoped CSV quotes commas and quotes and protects formula-like platform nam
   assert.ok(audit('csv', [platform]).split('\r\n')[1].startsWith(`"'  =Test, ""Demo""","Ownership",`));
 });
 
+function comparisonFiles(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ownfirst-compare-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const earlier = path.join(dir, 'sample-before.csv');
+  const current = path.join(dir, 'sample-after.csv');
+  const compare = (...args) => run('compare', '--earlier', earlier, '--current', current, ...args);
+  return {earlier, current, compare};
+}
+
+test('CLI comparison separates platform changes from shared checks and matches sorted rows', t => {
+  const {earlier, current, compare} = comparisonFiles(t);
+  const platforms = loadPlatforms();
+  const csv = (...ids) => audit('csv', ids.map(id => platforms.find(p => p.id === id)));
+  const before = csv('hosting', 'ga4', 'gtm').replace('"Pending"', '"Follow up"');
+  const [header, ...rows] = csv('ga4', 'meta', 'hosting').trimEnd().split('\r\n');
+  rows[1] = rows[1].replace('"Pending"', 'N/A');
+  rows[6] = rows[6].replace('"Pending"', '"Follow up"');
+  rows[12] = rows[12].replace('"Pending"', '"Reviewed"');
+  const after = '\uFEFF' + [header, ...rows.reverse()].join('\n');
+  fs.writeFileSync(earlier, before);
+  fs.writeFileSync(current, after);
+
+  const md = compare();
+  assert.equal(md.status, 0, md.stderr);
+  assert.match(md.stdout, /2 of 12 shared checks changed/);
+  assert.match(md.stdout, /Added to the audit\n\n- Meta Business Portfolio \(Unverified guidance\)/);
+  assert.match(md.stdout, /Removed from the audit\n\n- Google Tag Manager/);
+  assert.match(md.stdout, /Hosting \(Unverified guidance\) — Ownership: Follow up → Reviewed/);
+  assert.doesNotMatch(md.stdout, /sample-|\.csv|Evidence/);
+  const json = compare('--format', 'json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout), {
+    version: 1, comparedChecks: 12,
+    added: [{platform: 'Meta Business Portfolio', unverified: true}],
+    removed: [{platform: 'Google Tag Manager', unverified: false}],
+    changes: [
+      {platform: 'Google Analytics 4', area: 'Billing', from: 'Pending', to: 'N/A', unverified: false},
+      {platform: 'Hosting', area: 'Ownership', from: 'Follow up', to: 'Reviewed', unverified: true}
+    ]
+  });
+  assert.equal(fs.readFileSync(earlier, 'utf8'), before);
+  assert.equal(fs.readFileSync(current, 'utf8'), after);
+});
+
+test('CLI distinguishes unchanged audits from audits with no shared platforms', t => {
+  const {earlier, current, compare} = comparisonFiles(t);
+  const platforms = loadPlatforms();
+  const first = audit('csv', platforms.slice(0, 1));
+  fs.writeFileSync(earlier, first);
+  fs.writeFileSync(current, first);
+  assert.equal(compare().stdout, '# Audit changes\n\n0 of 6 shared checks changed.\n');
+  fs.writeFileSync(current, audit('csv', platforms.slice(1, 2)));
+  const report = compare();
+  assert.equal(report.status, 0, report.stderr);
+  assert.match(report.stdout, /No platforms in common\.[\s\S]*Added to the audit[\s\S]*Removed from the audit/);
+  assert.doesNotMatch(report.stdout, /Changed checks/);
+});
+
+test('CLI rejects incomplete or invalid comparisons without printing filenames, cells or partial reports', t => {
+  const {earlier, current, compare} = comparisonFiles(t);
+  const valid = audit('csv', loadPlatforms().filter(p => p.id === 'hosting'));
+  const lines = valid.trimEnd().split('\r\n');
+  const rejects = result => {
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /sample-|DemoCell/);
+  };
+  fs.writeFileSync(earlier, valid);
+  rejects(compare());
+  for (const bad of [
+    lines[0], audit('csv'), lines.slice(0, -1).join('\n'), valid + lines[1],
+    valid.replace('Pending', 'DemoCell'), valid.replace('Unverified guidance', ''),
+    valid.replaceAll('Hosting', 'DemoCell'), 'x'.repeat(128 * 1024 + 1)
+  ]) {
+    fs.writeFileSync(current, bad);
+    rejects(compare('--format', 'json'));
+  }
+  fs.writeFileSync(current, valid);
+  fs.writeFileSync(earlier, valid.replace('Identify', 'DemoCell'));
+  rejects(compare());
+  rejects(compare('--format', 'csv'));
+  rejects(run('compare', '--current', current));
+});
+
 test('offline audit tracks independent marks, exports current CSV and guards unsaved changes', async t => {
   const {JSDOM} = await import('jsdom');
   const {buildUi} = await import('../dist/ui.js');

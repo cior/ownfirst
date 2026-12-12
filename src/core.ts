@@ -33,11 +33,12 @@ export function clientMessage(ps:Platform[],client:string,agency:string):string 
  for(const p of ps){ lines.push(`- ${p.name}: ${p.role}`);if(p.sources.some(source=>source.verification_status==='unverified')) lines.push('  Please confirm the current provider instructions before granting access; part of this guidance is unverified.'); }
  lines.push('', 'We will confirm the exact permissions needed for the agreed work before you send an invitation. When the work ends, you can remove our access.', '', `Thanks,`, safeText(agency), '');return lines.join('\n');
 }
-interface AuditRow {
+export const statuses = ['Pending', 'Reviewed', 'Follow up', 'N/A'] as const;
+export interface AuditRow {
   platform: string;
   area: string;
   check: string;
-  status: 'Pending' | 'Reviewed' | 'Follow up' | 'N/A';
+  status: typeof statuses[number];
   unverified: boolean;
 }
 
@@ -62,6 +63,51 @@ export function auditCsv(rows: AuditRow[]): string {
     row.platform, row.area, row.check, row.status, row.unverified ? 'Unverified guidance' : ''
   ].map(csvCell).join(','));
   return ['platform,area,check,status,warning', ...lines].join('\r\n') + '\r\n';
+}
+
+// Accept quoted and unquoted cells, including doubled quotes and commas in checks.
+export function readCsv(text: string): string[][] {
+  const csv = text.replace(/^\uFEFF/, '');
+  const cell = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r?\n|$)/y;
+  const records = [];
+  while (cell.lastIndex < csv.length) {
+    const record = [];
+    for (let i = 0; i < 5; i++) {
+      const match = cell.exec(csv);
+      if (!match || (match[3] === ',') !== (i < 4)) throw new Error('Invalid CSV');
+      record.push(match[1] === undefined ? match[2]! : match[1].replace(/""/g, '"'));
+    }
+    records.push(record);
+  }
+  return records;
+}
+
+// Both the offline page and CLI match the exported cells, including any warning.
+// The CLI can infer the platform selection, but each platform must be complete.
+export function readAuditCsv(text: string, rows: AuditRow[], inferPlatforms = false): AuditRow[] {
+  const [header, ...records] = readCsv(text);
+  const [expectedHeader, ...expected] = readCsv(auditCsv(rows));
+  if (!records.length || JSON.stringify(header) !== JSON.stringify(expectedHeader)) {
+    throw new Error('Unexpected audit format');
+  }
+  const key = ([platform, area, check, , warning]: string[]) => JSON.stringify([platform, area, check, warning]);
+  const included = new Set(records.map(record => record[0]));
+  const byCheck = new Map<string, AuditRow['status']>();
+  for (const record of records) {
+    const status = statuses.find(mark => mark === record[3]);
+    if (!status || byCheck.has(key(record))) throw new Error('Invalid mark');
+    byCheck.set(key(record), status);
+  }
+  const result: AuditRow[] = [];
+  expected.forEach((record, index) => {
+    if (inferPlatforms && !included.has(record[0])) return;
+    const status = byCheck.get(key(record));
+    if (!status) throw new Error('Missing or changed check');
+    byCheck.delete(key(record));
+    result.push({...rows[index]!, status});
+  });
+  if (byCheck.size) throw new Error('Unexpected checks');
+  return result;
 }
 
 export function audit(format:'md'|'json'|'csv', platforms?: Platform[]):string {

@@ -1,19 +1,21 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import { loadPlatforms,guide,audit,html,checkLinks,clientMessage } from './core.js';
+import { loadPlatforms,platformAudit,guide,audit,html,checkLinks,clientMessage } from './core.js';
+import { compareAudits } from './compare.js';
 import { buildUi } from './ui.js';
 const help=`ownfirst list
 ownfirst generate --platforms ga4,gtm --client NAME --agency NAME --format md|html --out FILE
 ownfirst message --platforms ga4,gtm --client NAME --agency NAME
 ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
+ownfirst compare --earlier FILE --current FILE [--format md|json]
 ownfirst validate [--check-links]
 
 Offline by default. Guidance is a starting point; confirm platform permissions for the actual work.`;
 async function main(args:string[]):Promise<number>{
  const [command,...rest]=args;if(!command || command==='--help'){console.log(help);return 0;}
  const flags:Record<string,string|boolean>={};for(let i=0;i<rest.length;i++){const key=rest[i]!;if(!key.startsWith('--')||Object.hasOwn(flags,key))throw new Error(`Unexpected or repeated argument: ${key}`);if(key==='--check-links'){flags[key]=true;continue;}const val=rest[++i];if(!val||val.startsWith('--'))throw new Error(`Missing value for ${key}`);flags[key]=val;}
- const allowed:Record<string,string[]>={list:[],generate:['--platforms','--client','--agency','--format','--out'],message:['--platforms','--client','--agency'],ui:['--out'],audit:['--format','--platforms'],validate:['--check-links']};if(!allowed[command])throw new Error(`Unknown command: ${command}`);for(const key of Object.keys(flags))if(!allowed[command]!.includes(key))throw new Error(`Unknown option for ${command}: ${key}`);
+ const allowed:Record<string,string[]>={list:[],generate:['--platforms','--client','--agency','--format','--out'],message:['--platforms','--client','--agency'],ui:['--out'],audit:['--format','--platforms'],compare:['--earlier','--current','--format'],validate:['--check-links']};if(!allowed[command])throw new Error(`Unknown command: ${command}`);for(const key of Object.keys(flags))if(!allowed[command]!.includes(key))throw new Error(`Unknown option for ${command}: ${key}`);
  const ps=loadPlatforms();
  if(command==='list'){for(const p of ps)console.log(`${p.id}\t${p.name}\t${p.sources.map(s=>`${s.verification_status}:${s.last_verified??'not checked'}`).join(', ')}`);return 0;}
  if(command==='validate'){console.log(`Validated ${ps.length} platform files against schema.`);if(flags['--check-links']){const results=await checkLinks(ps);for(const r of results)console.log(`${r.ok?'OK':'CHECK'} ${r.url}: ${r.detail}`);return results.some(r=>!r.ok)?1:0;}return 0;}
@@ -28,6 +30,12 @@ async function main(args:string[]):Promise<number>{
      return platform;
    });
  };
+ if (command === 'compare') {
+   const format = flags['--format'] ?? 'md';
+   if (format !== 'md' && format !== 'json') throw new Error('compare format must be md or json');
+   process.stdout.write(compareAudits(requireString('--earlier'), requireString('--current'), ps.flatMap(platformAudit), format));
+   return 0;
+ }
  if (command === 'audit') {
    const format = flags['--format'] ?? 'md';
    if (format !== 'md' && format !== 'json' && format !== 'csv') throw new Error('audit format must be md, json, or csv');

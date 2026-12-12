@@ -21,7 +21,6 @@
   let earlierAudit;
   let teammateAudit;
   let revision = 0;
-  const statuses = ['Pending', 'Reviewed', 'Follow up', 'N/A'];
   const questions = {
     Ownership: 'Who on your team holds owner or administrator access?',
     Billing: 'Who manages billing and renewals?',
@@ -181,45 +180,6 @@
     restoreStatus.textContent = '';
   }
 
-  // Accept quoted and unquoted cells, including doubled quotes and commas in checks.
-  function readCsv(text) {
-    const csv = text.replace(/^\uFEFF/, '');
-    const cell = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r?\n|$)/y;
-    const records = [];
-    while (cell.lastIndex < csv.length) {
-      const record = [];
-      for (let i = 0; i < 5; i++) {
-        const match = cell.exec(csv);
-        if (!match || (match[3] === ',') !== (i < 4)) throw new Error('Invalid CSV');
-        record.push(match[1] === undefined ? match[2] : match[1].replace(/""/g, '"'));
-      }
-      records.push(record);
-    }
-    return records;
-  }
-
-  function readMarks(text) {
-    const [header, ...records] = readCsv(text);
-    const [expectedHeader, ...expected] = readCsv(auditCsv(auditRows));
-    if (JSON.stringify(header) !== JSON.stringify(expectedHeader) || records.length !== expected.length) {
-      throw new Error('Unexpected audit format');
-    }
-    // Match the exported text, including warnings, even after a spreadsheet sort.
-    const key = ([platform, area, check, , warning]) => JSON.stringify([platform, area, check, warning]);
-    const byCheck = new Map();
-    for (const record of records) {
-      const status = record[3];
-      if (!statuses.includes(status) || byCheck.has(key(record))) throw new Error('Invalid mark');
-      byCheck.set(key(record), status);
-    }
-    return expected.map(record => {
-      const status = byCheck.get(key(record));
-      if (!status) throw new Error('Mismatched check');
-      byCheck.delete(key(record));
-      return status;
-    });
-  }
-
   for (const [mode, inputId] of [['restore', 'audit-file'], ['compare', 'compare-file'], ['merge', 'merge-file']]) {
     const input = document.getElementById(inputId);
     document.getElementById(`${mode}-audit`).addEventListener('click', () => input.click());
@@ -250,7 +210,7 @@
       if (started !== revision) return;
       let marks;
       try {
-        marks = readMarks(reader.result);
+        marks = readAuditCsv(reader.result, auditRows).map(row => row.status);
       } catch {
         restoreStatus.textContent = 'No marks changed. Use a complete ownfirst CSV for the same platforms. Only status values may change.';
         return;

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, clientMessage, html } from './core.js';
+import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, html } from './core.js';
 
 const assets = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 /** Produce a fully offline document. Data is encoded for safe embedding in a script element. */
@@ -70,5 +70,6 @@ export function buildUi(platforms: Platform[]): string {
 <p id="action-status" role="status" aria-live="polite"></p></div></section></div>
 <footer><span>MADE FOR BETTER CLIENT HANDOFFS</span><span>Built for trust, not shared passwords.</span></footer></main>
 <script>const DATA = ${payload}; const auditItems = DATA.auditItems; const safeText = ${safeText.toString()}; const markdownEscape = ${markdownEscape.toString()}; const platformAudit = ${platformAudit.toString()}; const csvCell = ${csvCell.toString()}; const auditCsv = ${auditCsv.toString()};
+const statuses = ${JSON.stringify(statuses)}; const readCsv = ${readCsv.toString()}; const readAuditCsv = ${readAuditCsv.toString()};
 const guide = ${guide.toString()}; const clientMessage = ${clientMessage.toString()}; const html = ${html.toString()};\n${js}</script></body></html>`;
 }

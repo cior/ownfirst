@@ -72,6 +72,21 @@ For example, if you changed Analytics ownership from **Follow up** to **Reviewed
 
 Use **Clear comparison** to remove the earlier marks from the preview. Restoring a CSV, starting a new guide or reloading the page also clears the comparison.
 
+## Compare saved audits when the platform list changes
+
+Use the CLI to compare two downloaded audit CSVs, even if you added or dropped platforms between reviews. Check that both files belong to the same client. The CSVs contain no client names.
+
+```sh
+node dist/cli.js compare --earlier january.csv --current march.csv
+node dist/cli.js compare --earlier january.csv --current march.csv --format json
+```
+
+For example, if you kept Analytics, dropped Tag Manager and added Hosting, the report lists Tag Manager and Hosting separately. Only the six Analytics checks count toward the change total. A platform disappearing from the audit tells you nothing about whether access was revoked.
+
+The command prints Markdown by default. JSON includes `comparedChecks`, `added`, `removed` and `changes`. Both formats omit filenames and flag unverified guidance. Neither input is modified.
+
+Each file must contain all six checks for every platform it lists, with the original wording and warnings. Rows can be in any order. The same 128 KB limit and status rules apply as in the offline builder. If either file fails validation, the command exits with code 2 and prints no report.
+
 ## Platform coverage
 
 Nine platform files live in `platforms/`: GA4, Tag Manager, Search Console, Google Business Profile, Meta Business Portfolio, Google Ads, DNS/registrar, hosting, and CMS (WordPress/Webflow). Each records sources and verification status. Verified means the cited page was reviewed on its listed date for the provider behavior described; our task-dependent recommendations and generic checklist steps are editorial guidance. Provider-specific hosting roles are unverified. The Meta source could not be independently opened during review and is unverified. Guides show an inline **UNVERIFIED GUIDANCE** warning when any source for a platform is unverified. Hosting includes reviewed Vercel and Cloudflare references, but their permissions do not establish a universal hosting role. No claims are made that the tool checks a live account.

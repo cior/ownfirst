@@ -168,6 +168,75 @@ async function restoreFixture(t, platforms) {
   return {window, get, restore, compare, values};
 }
 
+test('expanding a restored audit keeps marks on the right platform and clears the old comparison', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore, compare, values} = await restoreFixture(t, platforms);
+  const submit = () => get('#builder').requestSubmit();
+  get('[value=ga4]').click();
+  submit();
+  const hosting = audit('csv', platforms.slice(1));
+  const marked = hosting.replace('Pending', 'Follow up').replace('Pending', 'N/A').replace('Pending', 'Reviewed');
+  window.confirm = () => true;
+  await restore(marked);
+  await compare(hosting);
+  assert.match(get('#changes').value, /Pending → Reviewed/);
+
+  const prompts = [];
+  window.confirm = message => { prompts.push(message); return false; };
+  get('[value=ga4]').click();
+  submit();
+  assert.deepEqual(prompts, []);
+  assert.deepEqual(values(), [...Array(6).fill('Pending'), 'Follow up', 'N/A', 'Reviewed', 'Pending', 'Pending', 'Pending']);
+  assert.equal(get('#audit-counts').textContent, 'Pending: 9 · Reviewed: 1 · Follow up: 1 · N/A: 1');
+  assert.match(get('#follow-up-draft').value, /Unverified guidance for Hosting/);
+  assert.doesNotMatch(get('#follow-up-draft').value, /Analytics/);
+  assert.equal(get('#changes').value, '');
+  assert.ok(get('#comparison').hidden);
+  await compare(audit('csv', platforms));
+  assert.match(get('#comparison-summary').textContent, /3 of 12/);
+  get('[value=ga4]').click();
+  submit();
+  assert.deepEqual(prompts, []);
+  await compare(marked);
+  assert.match(get('#comparison-summary').textContent, /0 of 6/);
+});
+
+test('cancel keeps the full audit, confirmed removal forgets only removed marks, and agency changes reset all', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore, compare, values} = await restoreFixture(t, platforms);
+  const submit = () => get('#builder').requestSubmit();
+  const csv = audit('csv', platforms);
+  window.confirm = () => true;
+  await restore(csv.replaceAll('Pending', 'Follow up'));
+  await compare(csv);
+  const prompts = [];
+  window.confirm = message => { prompts.push(message); return false; };
+  get('[value=hosting]').click();
+  submit();
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /Hosting/);
+  assert.doesNotMatch(prompts[0], /Analytics/);
+  assert.ok(get('[value=hosting]').checked);
+  assert.deepEqual(values(), Array(12).fill('Follow up'));
+  assert.match(get('#comparison-summary').textContent, /12 of 12/);
+
+  window.confirm = message => { prompts.push(message); return true; };
+  get('[value=hosting]').click();
+  submit();
+  assert.deepEqual(values(), Array(6).fill('Follow up'));
+  assert.doesNotMatch(get('#follow-up-draft').value, /Hosting|Unverified/);
+  get('[value=hosting]').click();
+  submit();
+  assert.deepEqual(values(), [...Array(6).fill('Follow up'), ...Array(6).fill('Pending')]);
+  assert.equal(prompts.length, 2);
+  get('#agency').value = 'Other Studio';
+  get('[value=hosting]').click();
+  submit();
+  assert.equal(prompts.length, 3);
+  assert.deepEqual(values(), Array(6).fill('Pending'));
+  assert.ok(get('#follow-up').hidden);
+});
+
 test('client questions group only flagged checks and keep warnings specific to those platforms', async t => {
   const platforms = loadPlatforms().filter(p => ['ga4', 'gtm', 'hosting', 'meta'].includes(p.id));
   const {window, get, compare, values} = await restoreFixture(t, platforms);

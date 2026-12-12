@@ -176,13 +176,17 @@
     reader.readAsText(file);
   }
 
-  function buildAudit(platforms) {
+  function buildAudit(platforms, previousRows) {
     const container = document.getElementById('audit-platforms');
     container.replaceChildren();
     auditRows = [];
     earlierAudit = undefined;
     for (const platform of platforms) {
-      const rows = platformAudit(platform);
+      // Adding a platform can shift every row in the checklist.
+      const rows = previousRows.filter(row => row.platformId === platform.id);
+      if (!rows.length) {
+        for (const row of platformAudit(platform)) rows.push({...row, platformId: platform.id});
+      }
       auditRows.push(...rows);
       const group = document.createElement('details');
       const summary = document.createElement('summary');
@@ -244,8 +248,15 @@
     const platforms = DATA.platforms.filter(platform => selected.has(platform.id));
     const setup = {client, agency, ids: [...selected]};
     if (JSON.stringify(setup) !== JSON.stringify(currentSetup)) {
-      if (currentSetup && auditRows.some(row => row.status !== 'Pending') &&
-          !window.confirm('Start a new guide and discard your audit marks? Cancel to return to the previous guide and download its CSV.')) {
+      const sameNames = currentSetup && currentSetup.client === client && currentSetup.agency === agency;
+      const discarded = auditRows.filter(row =>
+        row.status !== 'Pending' && (!sameNames || !selected.has(row.platformId))
+      );
+      const affected = new Set(discarded.map(row => row.platform));
+      const warning = sameNames
+        ? `Discard audit marks for ${[...affected].join(', ')}?`
+        : 'Start a new guide and discard all audit marks?';
+      if (discarded.length && !window.confirm(`${warning} Cancel to return to the previous guide and download its CSV.`)) {
         document.getElementById('client').value = currentSetup.client;
         document.getElementById('agency').value = currentSetup.agency;
         for (const input of form.querySelectorAll('input[name="platform"]')) {
@@ -256,8 +267,12 @@
         actionStatus.textContent = 'Previous guide and audit marks restored.';
         return;
       }
+      if (sameNames) {
+        formStatus.textContent = 'Kept marks for platforms still selected. New platforms start at Pending.';
+        if (earlierAudit) formStatus.textContent += ' Cleared the previous CSV comparison.';
+      }
       currentSetup = setup;
-      buildAudit(platforms);
+      buildAudit(platforms, sameNames ? auditRows : []);
     }
     rendered = guide(platforms, client, agency);
     guideField.value = rendered;

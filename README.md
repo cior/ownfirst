@@ -34,6 +34,10 @@ To resume, create a guide with the same platforms, choose **Restore audit CSV** 
 
 You can sort the rows or edit the status column in a spreadsheet. Keep the original columns, every check and all warnings intact. Save as comma-separated UTF-8 CSV (up to 128 KB) using only `Pending`, `Reviewed`, `Follow up` or `N/A` for statuses. A duplicate, missing or changed check, including outdated guidance, cancels the entire import and leaves your marks intact.
 
+To add a platform mid-review, keep both names unchanged, select the extra platform and choose **Create access guide** again. Existing platforms keep their marks. New platforms start at **Pending**. Changing the selection clears the CSV comparison, so download a fresh CSV to resume with the new platform list.
+
+Removing a platform discards its marks, even if you add it back later. Changing either name resets the entire audit. If you would lose any marks, the page asks first. Choose **Cancel** to return to the previous guide and save its CSV.
+
 For a blank worksheet, add `--platforms` to `audit`. Selecting `ga4,gtm` produces 12 checks in that order. Markdown uses unchecked boxes. CSV and JSON start each check at `Pending`. Omit `--platforms` for the original six general checks.
 
 ## Ask the client about open questions

@@ -39,6 +39,21 @@ export function buildUi(platforms: Platform[]): string {
 </div>
 <p class="audit-note" id="compare-help">Compare an earlier CSV for this client, even if the platform list changed. Only shared platforms count toward changed checks. Your marks stay unchanged.</p>
 <p class="audit-note" id="merge-help">Preview a teammate’s CSV for the same platforms. Fill pending checks, or load the original CSV you both started from to review edits together.</p>
+<details id="assignment" hidden>
+<summary>Assign selected platforms</summary>
+<p class="audit-note" id="assignment-help">Save a full audit CSV as your original first. Choose what to share. Each selected platform includes all six checks, current marks and warnings. Both names stay out of the file.</p>
+<fieldset aria-describedby="assignment-help">
+<legend>Platforms for your teammate</legend>
+<div id="assignment-platforms" class="platforms"></div>
+</fieldset>
+<p class="audit-note" id="assignment-count" role="status"></p>
+<div class="actions">
+<button type="button" class="secondary" id="download-assignment" disabled>Download assignment CSV</button>
+<button type="button" class="secondary" id="assignment-audit" aria-describedby="return-help" disabled>Preview returned CSV</button>
+<input type="file" id="assignment-file" accept=".csv,text/csv" aria-label="Returned assignment CSV" hidden>
+</div>
+<p class="audit-note" id="return-help">For a returned file, select exactly the platforms you assigned. To compare both sets of edits, load the full original after previewing.</p>
+</details>
 <p id="restore-status" role="status"></p>
 <div id="merge-preview" hidden>
 <p class="audit-note" id="merge-source" tabindex="-1"></p>

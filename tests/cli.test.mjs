@@ -516,7 +516,8 @@ async function restoreFixture(t, platforms) {
   const compare = text => chooseFile(get('#compare-file'), text);
   const merge = text => chooseFile(get('#merge-file'), text);
   const base = text => chooseFile(get('#base-file'), text, 'original.csv');
-  return {window, get, restore, compare, merge, base, values};
+  const returned = text => chooseFile(get('#assignment-file'), text);
+  return {window, get, restore, compare, merge, base, returned, values};
 }
 
 test('resume detects platforms from a sorted CSV and rebuilds the guide, marks and questions', async t => {
@@ -596,6 +597,88 @@ test('unfinished resume cannot replace a newer setup or a guide created manually
   await resume(csv);
   assert.equal(prompts, 0);
   assert.deepEqual(values(), Array(6).fill('Pending'));
+});
+
+test('offline assignment sends only selected platforms and merges sorted returns against the full original', async t => {
+  const platforms = ['ga4', 'gtm', 'hosting'].map(id => loadPlatforms().find(p => p.id === id));
+  const {window, get, returned, base, values} = await restoreFixture(t, platforms);
+  const edit = (index, mark) => {
+    const select = window.document.querySelectorAll('#audit-platforms select')[index];
+    select.value = mark;
+    select.dispatchEvent(new window.Event('change'));
+  };
+  edit(0, 'Reviewed');
+  edit(12, 'Follow up');
+  const original = await downloadAudit(window, get);
+  get('#assignment').open = true;
+  assert.ok(get('#download-assignment').disabled && get('#assignment-audit').disabled);
+  get('input[name=assigned][value=hosting]').click();
+  get('input[name=assigned][value=ga4]').click();
+  assert.match(get('#assignment-count').textContent, /12 of 18/);
+  get('#audit-area').value = 'Billing';
+  get('#audit-area').dispatchEvent(new window.Event('change'));
+  const sent = await downloadAudit(window, get, '#download-assignment');
+  assert.equal(sent, audit('csv', [platforms[0], platforms[2]])
+    .replace('Pending', 'Reviewed').replace(/("Hosting".*?)"Pending"/, '$1"Follow up"'));
+  assert.doesNotMatch(sent, /Demo Bakery|Demo Studio|Tag Manager/);
+  const teammate = await setupFixture(t, platforms);
+  teammate.window.confirm = () => true;
+  await teammate.resume(sent);
+  assert.deepEqual(teammate.values(), values().slice(0, 6).concat(values().slice(12)));
+
+  edit(6, 'Reviewed');
+  edit(12, 'N/A');
+  const [header, ...rows] = sent.replace('Reviewed', 'Pending').replace('Follow up', 'Reviewed').trimEnd().split('\r\n');
+  await returned([header, ...rows.reverse()].join('\n'));
+  assert.match(get('#merge-source').textContent, /Assigned platforms only: Google Analytics 4, Hosting/);
+  await base(original);
+  assert.match(get('#merge-details').value, /Ownership: Reviewed → Pending/);
+  assert.match(get('#merge-choices').textContent, /Hosting .*Original: Follow up .*Yours: N\/A .*Teammate: Reviewed/);
+  assert.ok(get('#apply-merge').disabled);
+  const choice = get('#merge-choices select');
+  choice.value = 'Reviewed';
+  choice.dispatchEvent(new window.Event('change'));
+  get('#apply-merge').click();
+  assert.equal(await downloadAudit(window, get), audit('csv', platforms)
+    .replace(/("Google Tag Manager".*?)"Pending"/, '$1"Reviewed"')
+    .replace(/("Hosting".*?)"Pending"/, '$1"Reviewed"'));
+});
+
+test('assignment rejects mismatches and stale reads without weakening full audit imports', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, returned, merge, restore, base, values} = await restoreFixture(t, platforms);
+  const hosting = get('input[name=assigned][value=hosting]');
+  hosting.click();
+  const subset = audit('csv', platforms.filter(p => p.id === 'hosting')).replace('Pending', 'Reviewed');
+  for (const invalid of [audit('csv', platforms), audit('csv', platforms.filter(p => p.id === 'ga4')),
+    subset.replace('Unverified guidance', ''), subset.split('\r\n').slice(0, -2).join('\n')]) {
+    await returned(invalid);
+    assert.match(get('#restore-status').textContent, /exactly the assigned platforms/);
+    assert.ok(get('#merge-preview').hidden);
+  }
+  for (const read of [merge, restore, base]) {
+    if (read === base) await returned(subset);
+    await read(subset);
+    assert.match(get('#restore-status').textContent, /same platforms/);
+    assert.ok(get('#merge-preview').hidden);
+  }
+  const loading = returned(subset);
+  hosting.click();
+  await loading;
+  assert.ok(get('#merge-preview').hidden && get('#download-assignment').disabled);
+  hosting.click();
+  await returned(subset);
+  hosting.click();
+  assert.ok(get('#merge-preview').hidden && get('#fill-pending').disabled);
+  assert.deepEqual(values(), Array(12).fill('Pending'));
+  hosting.click();
+  await returned(subset);
+  get('#fill-pending').click();
+  assert.equal(await downloadAudit(window, get), audit('csv', platforms)
+    .replace(/("Hosting".*?)"Pending"/, '$1"Reviewed"'));
+  get('input[name=platform][value=ga4]').click();
+  get('#builder').requestSubmit();
+  assert.ok(get('#assignment').hidden && get('#assignment-audit').disabled);
 });
 
 test('shared original stages independent edits and requires a choice for every conflict across areas', async t => {
@@ -1279,12 +1362,12 @@ test('offline restore matches sorted spreadsheet rows to all platforms and re-ex
   assert.equal(await downloadAudit(window, get), original);
 });
 
-async function downloadAudit(window, get) {
+async function downloadAudit(window, get, button = '#download-audit') {
   let blob;
   window.URL.createObjectURL = value => { blob = value; return 'blob:example'; };
   window.URL.revokeObjectURL = () => {};
   window.HTMLAnchorElement.prototype.click = () => {};
-  get('#download-audit').click();
+  get(button).click();
   const reader = new window.FileReader();
   const exported = new Promise((resolve, reject) => {
     reader.onload = () => resolve(reader.result);

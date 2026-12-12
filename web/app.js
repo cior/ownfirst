@@ -18,6 +18,10 @@
   const auditArea = document.getElementById('audit-area');
   const auditStatus = document.getElementById('audit-status');
   const auditPlatforms = document.getElementById('audit-platforms');
+  const assignment = document.getElementById('assignment');
+  const assignmentPlatforms = document.getElementById('assignment-platforms');
+  const downloadAssignment = document.getElementById('download-assignment');
+  const previewAssignment = document.getElementById('assignment-audit');
   let expandedPlatforms;
   let rendered = '';
   let currentSetup;
@@ -148,14 +152,39 @@
     changes.hidden = copyChanges.hidden = !lines.length;
   }
 
+  function assignedRows() {
+    const ids = new Set(Array.from(assignmentPlatforms.querySelectorAll('input:checked'), box => box.value));
+    return auditRows.filter(row => ids.has(row.platformId));
+  }
+
+  function updateAssignment() {
+    const rows = assignedRows();
+    downloadAssignment.disabled = previewAssignment.disabled = !rows.length;
+    document.getElementById('assignment-count').textContent = rows.length
+      ? `${rows.length} of ${auditRows.length} checks selected.`
+      : 'Select at least one platform.';
+  }
+
+  assignmentPlatforms.addEventListener('change', () => {
+    invalidateRead();
+    closeMerge();
+    actionStatus.textContent = '';
+    updateAssignment();
+  });
+  downloadAssignment.addEventListener('click', () => {
+    const rows = assignedRows();
+    if (rows.length) download(auditCsv(rows), 'text/csv;charset=utf-8', 'ownfirst-assignment.csv');
+  });
+
   function mergePlan() {
     const additions = [];
     const conflicts = [];
     const {base, choices} = teammateAudit;
     const marks = auditRows.map((row, index) => {
-      const incoming = teammateAudit.marks[index];
+      const incoming = teammateAudit.marks.get(row);
+      if (incoming === undefined) return row.status;
       // Without a shared original, only a pending check can take an incoming mark.
-      const original = base ? base.marks[index] : 'Pending';
+      const original = base ? base.marks.get(row) : 'Pending';
       const decision = mergeDecision(original, row.status, incoming);
       if (decision === 'keep') return row.status;
       const warning = row.unverified ? ' (Unverified guidance)' : '';
@@ -226,6 +255,9 @@
       ].join('\n'));
       fillPending.disabled = !additions.length;
     }
+    if (teammateAudit.assignment) {
+      source.textContent += ` Assigned platforms only: ${teammateAudit.assignment}. Other platforms keep your marks.`;
+    }
     details.value = sections.join('\n\n');
     details.hidden = !sections.length;
   }
@@ -265,8 +297,10 @@
     document.getElementById('download-audit').focus();
   });
   document.getElementById('close-merge').addEventListener('click', () => {
+    const assigned = teammateAudit?.assignment;
     closeMerge();
-    document.getElementById('merge-audit').focus();
+    if (assigned) assignment.open = true;
+    (assigned ? previewAssignment : document.getElementById('merge-audit')).focus();
   });
 
   function invalidateRead() {
@@ -291,7 +325,7 @@
     if (!currentSetup) readAudit(resumeFile, 'resume');
   });
 
-  for (const [mode, inputId] of [['restore', 'audit-file'], ['compare', 'compare-file'], ['merge', 'merge-file'], ['base', 'base-file']]) {
+  for (const [mode, inputId] of [['restore', 'audit-file'], ['compare', 'compare-file'], ['merge', 'merge-file'], ['assignment', 'assignment-file'], ['base', 'base-file']]) {
     const input = document.getElementById(inputId);
     document.getElementById(`${mode}-audit`).addEventListener('click', () => input.click());
     input.addEventListener('change', () => readAudit(input, mode));
@@ -324,11 +358,16 @@
     reader.onload = () => {
       if (started !== revision) return;
       const inferPlatforms = mode === 'compare' || mode === 'resume';
+      const expected = inferPlatforms ? DATA.platforms.flatMap(checksForPlatform)
+        : mode === 'assignment' ? assignedRows() : auditRows;
       let rows;
       try {
-        const expected = inferPlatforms ? DATA.platforms.flatMap(checksForPlatform) : auditRows;
         rows = readAuditCsv(reader.result, expected, inferPlatforms);
       } catch {
+        if (mode === 'assignment') {
+          status.textContent = 'No marks changed. Use a complete CSV for exactly the assigned platforms. Only status values may change.';
+          return;
+        }
         status.textContent = inferPlatforms
           ? 'No marks changed. Use a complete ownfirst CSV with all six checks for each listed platform. Only status values may change.'
           : 'No marks changed. Use a complete ownfirst CSV for the same platforms. Only status values may change.';
@@ -341,9 +380,14 @@
       }
       const marks = rows.map(row => row.status);
       if (mode === 'resume') return resumeAudit(rows);
-      if (mode === 'merge' || mode === 'base') {
-        const snapshot = {name: file.name, marks};
-        teammateAudit = teammate ? {...teammate, base: snapshot} : {...snapshot, choices: new Map()};
+      if (mode === 'merge' || mode === 'assignment' || mode === 'base') {
+        // The parser returns marks in template order. Keep each tied to its full checklist row.
+        const snapshot = {name: file.name, marks: new Map(expected.map((row, index) => [row, marks[index]]))};
+        teammateAudit = teammate ? {...teammate, base: snapshot} : {
+          ...snapshot,
+          assignment: mode === 'assignment' ? [...new Set(rows.map(row => row.platform))].join(', ') : '',
+          choices: new Map()
+        };
         updateMergePreview();
         document.getElementById('merge-source').focus();
         return;
@@ -383,12 +427,16 @@
 
   function buildAudit(platforms, previousRows) {
     auditPlatforms.replaceChildren();
+    assignment.hidden = platforms.length < 2;
+    assignment.open = false;
+    assignmentPlatforms.replaceChildren();
     auditArea.value = '';
     auditStatus.value = '';
     expandedPlatforms = undefined;
     auditRows = [];
     earlierAudit = undefined;
     for (const platform of platforms) {
+      if (!assignment.hidden) assignmentPlatforms.append(platformOption(platform, 'assigned'));
       // Adding a platform can shift every row in the checklist.
       const rows = previousRows.filter(row => row.platformId === platform.id);
       if (!rows.length) rows.push(...checksForPlatform(platform));
@@ -427,18 +475,24 @@
       }
       auditPlatforms.append(group);
     }
+    updateAssignment();
     updateAudit();
   }
-  for (const platform of DATA.platforms) {
+
+  function platformOption(platform, field) {
     const label = document.createElement('label');
     label.className = 'platform';
     const input = document.createElement('input');
-    input.type = 'checkbox'; input.name = 'platform'; input.value = platform.id;
+    input.type = 'checkbox'; input.name = field; input.value = platform.id;
     const name = document.createElement('span'); name.className = 'platform-name'; name.textContent = platform.name;
     if (platform.sources.some(source => source.verification_status === 'unverified')) {
       const flag = document.createElement('span'); flag.className = 'platform-warning'; flag.textContent = 'Review guidance'; name.append(flag);
     }
-    label.append(input, name); platformList.append(label);
+    label.append(input, name);
+    return label;
+  }
+  for (const platform of DATA.platforms) {
+    platformList.append(platformOption(platform, 'platform'));
   }
   form.addEventListener('input', event => {
     if (event.target === resumeFile) return;

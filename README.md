@@ -94,7 +94,21 @@ Successful previews and saves exit with code 0. Invalid inputs, mismatched platf
 
 ### Share only selected platforms with a reviewer
 
-If a teammate only needs Analytics and Tag Manager, keep the full original as `base.csv` and make a separate full copy for your edits as `mine.csv`. Use `list` to look up platform IDs. Extract the assignment from the original.
+Suppose your audit covers Analytics, Tag Manager and Hosting, but a teammate only needs Analytics and Hosting.
+
+#### In the offline builder
+
+1. Choose **Download audit CSV** to keep a full original before either of you makes edits.
+2. Open **Assign selected platforms** and check Analytics and Hosting. Choose **Download assignment CSV**. Review the file before sharing it. It contains all 12 checks for those platforms, including current marks and warnings, even with a filter active. It omits both names and all Tag Manager rows.
+3. Your teammate can use **Resume from audit CSV**, edit their marks and send back their download from **Download audit CSV**.
+4. In your full audit, select the same two platforms under **Assign selected platforms** and choose **Preview returned CSV**. The file must cover exactly those platforms. Check the client and platform list before applying changes.
+5. Use **Fill pending checks** for unanswered items, or **Load shared original** with the full file from step 1 to review both sets of edits. Resolve disagreements and choose **Apply merged marks**. Your Tag Manager marks stay intact.
+
+Download the full audit again to save the result. Changing the assignment closes the preview. The selection lasts only in the open page and resets when you change the guide’s names or platforms. The assignment panel appears for audits with two or more platforms.
+
+#### On the command line
+
+For an assignment covering Analytics and Tag Manager, keep the full original as `base.csv` and make a separate full copy for your edits as `mine.csv`. Use `list` to look up platform IDs. Extract the assignment from the original.
 
 ```sh
 node dist/cli.js extract --current base.csv --platforms ga4,gtm --out assigned.csv

@@ -4,16 +4,18 @@
 .audit-note,#audit-counts,#restore-status{font-size:12px;line-height:1.5;color:#486052}
 #restore-status:empty{display:none}
 #audit-counts{font-weight:600}
-#comparison,#follow-up,#merge-preview{margin-bottom:12px;background:#f4f7f0;border-radius:8px;padding:12px}
+#comparison,#follow-up,#merge-preview,#assignment{margin-bottom:12px;background:#f4f7f0;border-radius:8px;padding:12px}
+#assignment fieldset{margin:12px 0}
+#return-help{margin-bottom:0}
 #merge-source{margin:0;overflow-wrap:anywhere}
 #merge-details{height:180px;margin-bottom:8px}
-#merge-preview button:disabled{opacity:.6;cursor:default}
+#merge-preview button:disabled,#assignment button:disabled{opacity:.6;cursor:default}
 #merge-choices select{max-width:100%}
 #follow-up-draft{height:210px}
 #comparison-summary{margin:0;overflow-wrap:anywhere}
 #changes{height:165px}
 #audit-platforms details{border-top:1px solid #e1e8df;padding:12px 0}
-#audit-platforms summary,#follow-up summary{font-size:13px;font-weight:650;cursor:pointer}
+#audit-platforms summary,#follow-up summary,#assignment summary{font-size:13px;font-weight:650;cursor:pointer}
 #audit-platforms .platform-warning{font-size:11px;color:#8b5a36;margin:6px 0}
 .audit-check:not([hidden]){display:flex;align-items:start;gap:12px;margin:14px 0;font-size:12px;line-height:1.5;font-weight:400}
 .audit-check span{flex:1}

@@ -40,6 +40,12 @@ Removing a platform discards its marks, even if you add it back later. Changing 
 
 For a blank worksheet, add `--platforms` to `audit`. Selecting `ga4,gtm` produces 12 checks in that order. Markdown uses unchecked boxes. CSV and JSON start each check at `Pending`. Omit `--platforms` for the original six general checks.
 
+## Review one area across platforms
+
+Choose **Billing** under **Review by area** to see just the billing check for each selected platform. The counts below the menu track that area. The totals above it, CSV downloads and restores, comparisons and client questions still use the full audit.
+
+Switch areas as you work. Choose **All areas** to return to the platforms you had open. Changing the client, agency or platform selection and creating a guide returns the view to **All areas**.
+
 ## Ask the client about open questions
 
 Mark a check **Follow up**, then open **Client follow-up questions** above the platform list. If you flag billing for both Analytics and Tag Manager, the draft asks once for both platforms.

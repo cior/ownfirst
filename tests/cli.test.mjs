@@ -112,6 +112,9 @@ test('offline audit tracks independent marks, exports current CSV and guards uns
   submit();
   assert.equal(get('#audit-counts').textContent, 'Pending: 9 · Reviewed: 1 · Follow up: 1 · N/A: 1');
   const csv = await exportCsv();
+  get('#audit-area').value = 'Billing';
+  get('#audit-area').dispatchEvent(new window.Event('change'));
+  assert.equal(await exportCsv(), csv);
   assert.match(csv, /"Google Analytics 4","Ownership",.*,"Reviewed",""/);
   assert.match(csv, /"Hosting","Ownership",.*,"Follow up","Unverified guidance"/);
   assert.doesNotMatch(csv, /Demo Bakery|Demo Studio/);
@@ -121,12 +124,15 @@ test('offline audit tracks independent marks, exports current CSV and guards uns
   submit();
   assert.equal(get('#output').hidden, false);
   assert.equal(get('[value=ga4]').checked, true);
+  assert.equal(get('#audit-area').value, 'Billing');
   assert.equal(await exportCsv(), csv);
   window.confirm = () => true;
   get('#client').value = 'New Bakery';
   get('#client').dispatchEvent(new window.Event('input', {bubbles: true}));
   submit();
   assert.equal(await exportCsv(), audit('csv', platforms));
+  assert.equal(get('#audit-area').value, '');
+  assert.equal(get('#area-counts').textContent, '');
   assert.match(get('#guide').value, /New Bakery/);
 });
 
@@ -167,6 +173,66 @@ async function restoreFixture(t, platforms) {
   const compare = text => chooseFile(get('#compare-file'), text);
   return {window, get, restore, compare, values};
 }
+
+test('review by area opens every platform and restores the previous layout across area switches', async t => {
+  const platforms = loadPlatforms();
+  const {window, get, values} = await restoreFixture(t, platforms);
+  const groups = [...get('#audit-platforms').querySelectorAll('details')];
+  const picker = get('#audit-area');
+  const choose = area => {
+    picker.value = area;
+    picker.dispatchEvent(new window.Event('change'));
+  };
+  const areas = ['', 'Ownership', 'Billing', 'Access', 'Security', 'Offboarding', 'Evidence'];
+  assert.deepEqual(Array.from(picker.options, option => option.value), areas);
+  groups[1].open = true;
+  for (const area of areas.slice(1)) {
+    choose(area);
+    for (const group of groups) {
+      assert.ok(group.open);
+      const visible = [...group.querySelectorAll('.audit-check')].filter(label =>
+        window.getComputedStyle(label).display !== 'none'
+      );
+      assert.equal(visible.length, 1);
+      assert.equal(visible[0].querySelector('strong').textContent, area);
+    }
+    assert.equal(get('#area-counts').textContent, `${area} · Pending: 9 · Reviewed: 0 · Follow up: 0 · N/A: 0`);
+    assert.equal(get('#audit-platforms').querySelectorAll('summary .platform-warning').length, 2);
+    groups[0].open = false;
+  }
+  choose('');
+  assert.deepEqual(groups.filter(group => group.open), [groups[1]]);
+  assert.equal(get('#audit-platforms').querySelectorAll('[hidden]').length, 0);
+  assert.equal(get('#area-counts').textContent, '');
+  assert.deepEqual(values(), Array(54).fill('Pending'));
+});
+
+test('area totals follow edits and CSV restores while questions and comparisons include hidden checks', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore, compare} = await restoreFixture(t, platforms);
+  get('#audit-area').value = 'Billing';
+  get('#audit-area').dispatchEvent(new window.Event('change'));
+  const blank = audit('csv', platforms);
+  window.confirm = () => true;
+  await restore(blank.replace('Pending', 'Follow up').replace('Pending', 'N/A'));
+  assert.equal(get('#area-counts').textContent, 'Billing · Pending: 1 · Reviewed: 0 · Follow up: 0 · N/A: 1');
+  await compare(blank);
+  const billing = get('select[aria-label="Hosting — Billing status"]');
+  billing.value = 'Follow up';
+  billing.dispatchEvent(new window.Event('change'));
+  assert.equal(get('#area-counts').textContent, 'Billing · Pending: 0 · Reviewed: 0 · Follow up: 1 · N/A: 1');
+  assert.equal(get('#audit-counts').textContent, 'Pending: 9 · Reviewed: 0 · Follow up: 2 · N/A: 1');
+  assert.match(get('#follow-up-draft').value, /Google Analytics 4 — Who on your team/);
+  assert.match(get('#follow-up-draft').value, /Hosting — Who manages billing/);
+  assert.match(get('#changes').value, /Ownership: Pending → Follow up/);
+  assert.match(get('#comparison-summary').textContent, /3 of 12/);
+  get('[value=ga4]').click();
+  get('#builder').requestSubmit();
+  assert.equal(get('#audit-area').value, '');
+  assert.equal(get('#area-counts').textContent, '');
+  assert.equal(get('#audit-platforms details').open, false);
+  assert.equal(get('select[aria-label="Hosting — Billing status"]').value, 'Follow up');
+});
 
 test('expanding a restored audit keeps marks on the right platform and clears the old comparison', async t => {
   const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));

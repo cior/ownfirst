@@ -45,6 +45,14 @@ export function buildUi(platforms: Platform[]): string {
 <button type="button" class="text-button" id="clear-comparison">Clear comparison</button>
 </div>
 </div>
+<div class="area-picker">
+<label for="audit-area">Review by area</label>
+<select id="audit-area" aria-controls="audit-platforms" aria-describedby="area-help">
+<option value="">All areas</option>
+</select>
+</div>
+<p class="audit-note" id="area-help">Choose one area to see it across platforms. CSV files, comparisons and client questions always cover the full audit.</p>
+<p class="audit-note" id="area-counts" role="status"></p>
 <div id="audit-platforms"></div>
 </section>
 <p id="action-status" role="status" aria-live="polite"></p></div></section></div>

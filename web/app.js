@@ -10,6 +10,9 @@
   const changes = document.getElementById('changes');
   const copyChanges = document.getElementById('copy-changes');
   const restoreStatus = document.getElementById('restore-status');
+  const auditArea = document.getElementById('audit-area');
+  const auditPlatforms = document.getElementById('audit-platforms');
+  let expandedPlatforms;
   let rendered = '';
   let currentSetup;
   let auditRows = [];
@@ -33,9 +36,34 @@
 
   function updateAudit() {
     document.getElementById('audit-counts').textContent = counts(auditRows.map(row => row.status));
+    updateAreaCounts();
     updateFollowUp();
     updateComparison();
   }
+
+  function updateAreaCounts() {
+    const area = auditArea.value;
+    const marks = auditRows.filter(row => row.area === area).map(row => row.status);
+    document.getElementById('area-counts').textContent = area ? `${area} · ${counts(marks)}` : '';
+  }
+
+  for (const {area} of auditItems) auditArea.add(new Option(area, area));
+  auditArea.addEventListener('change', () => {
+    const area = auditArea.value;
+    if (!area && !expandedPlatforms) return;
+    // Remember the full checklist layout across switches between individual areas.
+    if (area && !expandedPlatforms) {
+      expandedPlatforms = new Set(auditPlatforms.querySelectorAll('details[open]'));
+    }
+    for (const group of auditPlatforms.children) {
+      group.open = !!area || expandedPlatforms.has(group);
+      for (const label of group.querySelectorAll('.audit-check')) {
+        label.hidden = !!area && label.dataset.area !== area;
+      }
+    }
+    if (!area) expandedPlatforms = undefined;
+    updateAreaCounts();
+  });
 
   function updateFollowUp() {
     const flagged = auditRows.filter(row => row.status === 'Follow up');
@@ -177,8 +205,9 @@
   }
 
   function buildAudit(platforms, previousRows) {
-    const container = document.getElementById('audit-platforms');
-    container.replaceChildren();
+    auditPlatforms.replaceChildren();
+    auditArea.value = '';
+    expandedPlatforms = undefined;
     auditRows = [];
     earlierAudit = undefined;
     for (const platform of platforms) {
@@ -201,6 +230,7 @@
       for (const row of rows) {
         const label = document.createElement('label');
         label.className = 'audit-check';
+        label.dataset.area = row.area;
         const description = document.createElement('span');
         const area = document.createElement('strong');
         area.textContent = row.area;
@@ -218,7 +248,7 @@
         label.append(description, select);
         group.append(label);
       }
-      container.append(group);
+      auditPlatforms.append(group);
     }
     updateAudit();
   }

@@ -8,6 +8,7 @@
   const followUp = document.getElementById('follow-up');
   const followUpDraft = document.getElementById('follow-up-draft');
   const questionPlatforms = document.getElementById('question-platforms');
+  const questionNew = document.getElementById('question-new');
   const questionArea = document.getElementById('question-area');
   const copyQuestions = document.getElementById('copy-follow-up');
   const changes = document.getElementById('changes');
@@ -136,7 +137,6 @@
     updateChecklist();
     updateReport();
     updateRecheck();
-    updateFollowUp();
     updateComparison();
     updateMergePreview();
   }
@@ -201,7 +201,10 @@
     followUp.hidden = !auditRows.some(row => row.status === 'Follow up');
     if (followUp.hidden) followUp.open = false;
     const selected = selectedRows(questionPlatforms);
-    const rows = selected.filter(row => row.status === 'Follow up');
+    const needsComparison = questionNew.checked && !earlierAudit;
+    const rows = questionNew.checked
+      ? (earlierAudit ? newFollowUps(selected, earlierAudit.rows) : [])
+      : selected.filter(row => row.status === 'Follow up');
     for (const option of questionArea.options) {
       const count = option.value ? rows.filter(row => row.area === option.value).length : rows.length;
       option.textContent = `${option.value || 'All areas'} (${count})`;
@@ -209,11 +212,15 @@
     const draft = followUpQuestions(rows, questionArea.value);
     followUpDraft.value = draft;
     followUpDraft.hidden = copyQuestions.disabled = !draft;
-    document.getElementById('question-status').textContent = draft ? ''
-      : selected.length ? 'No follow-ups match this selection.'
-      : 'Select a platform to draft questions.';
+    const status = document.getElementById('question-status');
+    if (needsComparison) status.textContent = 'Choose Compare earlier CSV above or turn off the new follow-ups filter.';
+    else if (!selected.length) status.textContent = 'Select a platform to draft questions.';
+    else if (questionNew.checked) status.textContent = draft
+      ? 'Checks on added platforms count as new. Earlier follow-ups are omitted.'
+      : 'No new follow-ups match this selection.';
+    else status.textContent = draft ? '' : 'No follow-ups match this selection.';
   }
-  for (const picker of [questionPlatforms, questionArea]) {
+  for (const picker of [questionPlatforms, questionArea, questionNew]) {
     picker.addEventListener('change', () => {
       actionStatus.textContent = '';
       updateFollowUp();
@@ -238,6 +245,7 @@
   const updateReopened = comparisonList('reopened');
 
   function updateComparison() {
+    updateFollowUp();
     document.getElementById('comparison').hidden = !earlierAudit;
     const summary = document.getElementById('comparison-summary');
     if (!earlierAudit) {
@@ -626,6 +634,7 @@
     followUp.open = false;
     questionPlatforms.replaceChildren();
     questionArea.value = '';
+    questionNew.checked = false;
     recheck.open = false;
     recheckPlatforms.replaceChildren();
     recheckArea.value = '';

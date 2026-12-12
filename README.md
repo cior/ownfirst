@@ -188,6 +188,18 @@ Choose one area from `ownership`, `billing`, `access`, `security`, `offboarding`
 
 The command validates the entire CSV before drafting. An invalid file, unknown area or missing platform exits with code 2 and produces no draft. If nothing in the selection needs follow-up, the command exits with code 0, leaves standard output empty and explains why on standard error.
 
+### Ask only about new follow-ups
+
+Suppose you already asked about Analytics billing and just flagged Hosting billing. Choose **Compare earlier CSV** and load the audit you saved when you prepared the first draft. Under **Client follow-up questions**, select **Only checks newly marked Follow up since the earlier CSV**. The billing question now names only Hosting.
+
+```sh
+node dist/cli.js questions --current march.csv --since january.csv --area billing
+```
+
+Both versions omit a question for a platform if that same area was already marked **Follow up** in the earlier CSV. Follow-ups on added platforms count as new. You can still narrow the draft by platform or area. Check that both files belong to the same client. The comparison uses saved marks and cannot tell which questions you sent.
+
+If you clear the comparison or load an invalid earlier CSV with this filter on, copying stays disabled until you load a valid comparison or turn the filter off.
+
 ## Share what changed since the last review
 
 With your current marks on screen, choose **Compare earlier CSV** and select a previous export for the same client. Check the file carefully because the CSV contains no client name. Comparing keeps your current marks intact.

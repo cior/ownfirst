@@ -17,8 +17,8 @@
 #report button:disabled,#recheck button:disabled,#merge-preview button:disabled,#assignment button:disabled,#audit-history button:disabled,#copy-follow-up:disabled{opacity:.6;cursor:default}
 #history-status:empty{display:none}
 #recheck-list{margin-bottom:8px}
-#recheck > label{margin-top:10px}
-#recheck-na{accent-color:#355f4c;vertical-align:middle}
+#recheck > label,#follow-up > label{margin-top:10px}
+#recheck-na,#question-new{accent-color:#355f4c;vertical-align:middle}
 #merge-choices select{max-width:100%}
 #report-text,#follow-up-draft{height:210px}
 #comparison-summary{margin:0;overflow-wrap:anywhere}

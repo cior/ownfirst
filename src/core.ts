@@ -66,6 +66,12 @@ export function planRecheck(rows: AuditRow[], selected: AuditRow[], area: string
   return {marks, changes};
 }
 
+export function newFollowUps(current: AuditRow[], earlier: AuditRow[]): AuditRow[] {
+  const flagged = earlier.filter(row => row.status === 'Follow up');
+  return current.filter(row => row.status === 'Follow up' &&
+    !flagged.some(previous => previous.platform === row.platform && previous.area === row.area));
+}
+
 export function followUpQuestions(rows: AuditRow[], areaFilter = ''): string {
   const flagged = rows.filter(row => row.status === 'Follow up' && (!areaFilter || row.area === areaFilter));
   if (!flagged.length) return '';

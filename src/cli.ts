@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,followUpQuestions,auditItems,planRecheck } from './core.js';
+import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,newFollowUps,followUpQuestions,auditItems,planRecheck } from './core.js';
 import { readAuditFile, selectAuditRows, writeAuditFile } from './snapshot.js';
 import { statusReport } from './status.js';
 import { compareAudits } from './compare.js';
@@ -13,7 +13,7 @@ ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [--fail-on-open]
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
-ownfirst questions --current FILE [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
+ownfirst questions --current FILE [--since FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
 ownfirst compare --earlier FILE --current FILE [--format md|json] [--still-open | --reopened]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
 ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--out FILE]
@@ -42,7 +42,7 @@ async function main(args:string[]):Promise<number>{
    audit: ['--format', '--platforms'],
    status: ['--current', '--platforms', '--area', '--format', '--fail-on-open'],
    recheck: ['--current', '--platforms', '--area', '--include-na', '--out'],
-   questions: ['--current', '--platforms', '--area'],
+   questions: ['--current', '--since', '--platforms', '--area'],
    compare: ['--earlier', '--current', '--format', '--still-open', '--reopened'],
    extract: ['--current', '--platforms', '--out'],
    merge: ['--base', '--current', '--teammate', '--platforms', '--out'],
@@ -91,9 +91,10 @@ async function main(args:string[]):Promise<number>{
        `Checks moving to Pending: ${changes.length}`, ...changes].join('\n'));
      return 0;
    }
-   const draft = followUpQuestions(selected, area);
+   const earlier = '--since' in flags ? readAuditFile(requireString('--since'), 'earlier', ps.flatMap(platformAudit)) : undefined;
+   const draft = followUpQuestions(earlier ? newFollowUps(selected, earlier) : selected, area);
    if (draft) console.log(draft);
-   else console.error(`No checks marked Follow up for the selected platforms${area ? ' in ' + area : ''}.`);
+   else console.error(`No checks ${earlier ? 'newly ' : ''}marked Follow up for the selected platforms${area ? ' in ' + area : ''}.`);
    return 0;
  }
  if (command === 'compare') {

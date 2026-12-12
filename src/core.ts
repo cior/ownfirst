@@ -33,9 +33,52 @@ export function clientMessage(ps:Platform[],client:string,agency:string):string 
  for(const p of ps){ lines.push(`- ${p.name}: ${p.role}`);if(p.sources.some(source=>source.verification_status==='unverified')) lines.push('  Please confirm the current provider instructions before granting access; part of this guidance is unverified.'); }
  lines.push('', 'We will confirm the exact permissions needed for the agreed work before you send an invitation. When the work ends, you can remove our access.', '', `Thanks,`, safeText(agency), '');return lines.join('\n');
 }
-export function audit(format:'md'|'json'|'csv'):string {
+interface AuditRow {
+  platform: string;
+  area: string;
+  check: string;
+  status: 'Pending' | 'Reviewed' | 'Follow up' | 'N/A';
+  unverified: boolean;
+}
+
+export function platformAudit(platform: Platform): AuditRow[] {
+  const unverified = platform.sources.some(source => source.verification_status === 'unverified');
+  return auditItems.map(({area, check}) => ({
+    platform: platform.name,
+    area,
+    check: area === 'Ownership' ? `${check} Client controls: ${platform.client_owns}` : check,
+    status: 'Pending',
+    unverified
+  }));
+}
+
+export function csvCell(value: string): string {
+  const prefix = /^\s*[=+\-@]/.test(value) ? "'" : '';
+  return '"' + prefix + value.replace(/"/g, '""') + '"';
+}
+
+export function auditCsv(rows: AuditRow[]): string {
+  const lines = rows.map(row => [
+    row.platform, row.area, row.check, row.status, row.unverified ? 'Unverified guidance' : ''
+  ].map(csvCell).join(','));
+  return ['platform,area,check,status,warning', ...lines].join('\r\n') + '\r\n';
+}
+
+export function audit(format:'md'|'json'|'csv', platforms?: Platform[]):string {
+ if (platforms) {
+   if (format === 'csv') return auditCsv(platforms.flatMap(platformAudit));
+   if (format === 'json') return JSON.stringify({version: 1, items: platforms.flatMap(platformAudit)}, null, 2) + '\n';
+   const lines = ['# Day-one ownership audit'];
+   for (const platform of platforms) {
+     const rows = platformAudit(platform);
+     lines.push('', `## ${markdownEscape(platform.name)}`, '');
+     if (rows[0]?.unverified) lines.push('**UNVERIFIED GUIDANCE** — confirm current provider instructions.', '');
+     for (const row of rows) lines.push(`- [ ] **${row.area}:** ${markdownEscape(row.check)}`);
+   }
+   return lines.join('\n') + '\n';
+ }
  if(format==='json')return JSON.stringify({version:1,items:auditItems},null,2)+'\n';
- if(format==='csv'){const csv=(s:string)=>'"'+(/^\s*[=+\-@]/.test(s)?"'"+s:s).replace(/"/g,'""')+'"';return ['area,check',...auditItems.map(a=>`${csv(a.area)},${csv(a.check)}`)].join('\n')+'\n';}
+ if(format==='csv')return ['area,check',...auditItems.map(a=>`${csvCell(a.area)},${csvCell(a.check)}`)].join('\n')+'\n';
  return '# Day-one ownership audit\n\n'+auditItems.map(a=>`- [ ] **${a.area}:** ${a.check}`).join('\n')+'\n';
 }
 export function html(markdown:string):string {

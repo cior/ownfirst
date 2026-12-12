@@ -16,12 +16,21 @@ node dist/cli.js generate --platforms ga4,gtm --client 'Acme Bakery' --agency 'N
 node dist/cli.js message --platforms ga4,gtm --client 'Acme Bakery' --agency 'Northwind Studio'
 node dist/cli.js ui --out ownfirst-ui.html
 node dist/cli.js audit --format json
+node dist/cli.js audit --platforms ga4,gtm --format csv
 node dist/cli.js validate
 ```
 
 `ui` creates a self-contained offline HTML file: open it in a browser, enter names, choose platforms, and generate a guide and a copy-ready client message. Inputs are processed locally and are not sent to a server or saved automatically. Clipboard access depends on the browser; if unavailable, the text is selected for manual copying. Exports are saved only when requested. The guide remains advice to review, not a live account audit.
 
 `message` prints a copy-ready client message without sending it. `generate` supports `md` and `html`; it creates a new file and refuses to overwrite an existing one. `audit` prints Markdown, JSON, or CSV. `list` reports source review status. `validate` checks platform files against the JSON Schema offline; `validate --check-links` opts into network HEAD requests to an allowlist of official domains and does not follow redirects. An inaccessible or redirecting link is reported for manual review and is not evidence that content is wrong.
+
+## Track a day-one review
+
+After creating a guide in the offline builder, expand a platform under **Day-one ownership audit**. Each platform has its own six checks. For example, mark Analytics ownership **Reviewed** and Tag Manager ownership **Follow up**. The totals keep **Pending**, **Reviewed**, **Follow up** and **N/A** separate. These marks reflect your review and cannot verify a live account.
+
+Use **Download audit CSV** before closing or reloading the page. The CSV includes the platform, area, check, current status and any unverified guidance warning. It omits the client and agency names. Marks live only in the open page. You can continue working in a spreadsheet, but the builder cannot import the CSV.
+
+For a blank worksheet, add `--platforms` to `audit`. Selecting `ga4,gtm` produces 12 checks in that order. Markdown uses unchecked boxes. CSV and JSON start each check at `Pending`. Omit `--platforms` for the original six general checks.
 
 ## Platform coverage
 

@@ -35,3 +35,97 @@ test('offline UI executes locally, generates selected guide and message, and res
 });
 
 test('UI data is escaped against script breakout',async()=>{const {buildUi}=await import('../dist/ui.js');const p=loadPlatforms().slice(0,1);p[0].name='</script><script>alert(1)</script>';const page=buildUi(p);assert.ok(!page.includes('</script><script>alert(1)'));assert.match(page,/\\u003c\/script>/);});
+
+test('scoped audit keeps platform order, guidance and ownership context in all formats', () => {
+  const args = ['audit', '--platforms', 'hosting,ga4'];
+  const md = run(...args);
+  assert.equal(md.status, 0, md.stderr);
+  assert.match(md.stdout, /## Hosting[\s\S]*UNVERIFIED GUIDANCE[\s\S]*## Google Analytics 4/);
+  assert.equal(md.stdout.match(/- \[ \]/g).length, 12);
+  const json = run(...args, '--format', 'json');
+  assert.equal(json.status, 0, json.stderr);
+  const {items} = JSON.parse(json.stdout);
+  assert.equal(items.length, 12);
+  assert.ok(items.every(row => row.status === 'Pending'));
+  assert.ok(items.slice(0, 6).every(row => row.platform === 'Hosting' && row.unverified));
+  assert.ok(items.slice(6).every(row => row.platform === 'Google Analytics 4' && !row.unverified));
+  assert.match(items[0].check, /service inventory/);
+  assert.match(items[6].check, /business account/);
+  const csv = run(...args, '--format', 'csv');
+  assert.equal(csv.status, 0, csv.stderr);
+  assert.match(csv.stdout, /^platform,area,check,status,warning\r\n"Hosting","Ownership"/);
+  assert.equal(csv.stdout.match(/"Unverified guidance"/g).length, 6);
+  assert.equal(csv.stdout.match(/"Pending"/g).length, 12);
+  for (const ids of ['unknown', 'ga4,ga4', 'ga4,']) {
+    const bad = run('audit', '--platforms', ids);
+    assert.equal(bad.status, 2);
+    assert.equal(bad.stdout, '');
+  }
+});
+
+test('scoped CSV quotes commas and quotes and protects formula-like platform names', () => {
+  const platform = {...loadPlatforms()[0], name: '  =Test, "Demo"'};
+  assert.ok(audit('csv', [platform]).split('\r\n')[1].startsWith(`"'  =Test, ""Demo""","Ownership",`));
+});
+
+test('offline audit tracks independent marks, exports current CSV and guards unsaved changes', async t => {
+  const {JSDOM} = await import('jsdom');
+  const {buildUi} = await import('../dist/ui.js');
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window} = new JSDOM(buildUi(platforms), {runScripts: 'dangerously'});
+  t.after(() => window.close());
+  const get = selector => window.document.querySelector(selector);
+  const submit = () => get('#builder').requestSubmit();
+  get('#client').value = 'Demo Bakery';
+  get('#agency').value = 'Demo Studio';
+  get('[value=ga4]').click();
+  get('[value=hosting]').click();
+  submit();
+  const groups = window.document.querySelectorAll('#audit-platforms details');
+  assert.equal(groups.length, 2);
+  assert.match(groups[1].querySelector('summary').textContent, /Unverified guidance/);
+  assert.match(get('#audit-counts').textContent, /Pending: 12/);
+
+  let blob, filename;
+  window.URL.createObjectURL = value => { blob = value; return 'blob:example'; };
+  window.URL.revokeObjectURL = () => {};
+  window.HTMLAnchorElement.prototype.click = function () { filename = this.download; };
+  async function exportCsv() {
+    get('#download-audit').click();
+    assert.equal(filename, 'ownfirst-audit.csv');
+    const reader = new window.FileReader();
+    return new Promise((resolve, reject) => {
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(blob);
+    });
+  }
+  assert.equal(await exportCsv(), audit('csv', platforms));
+  function mark(group, index, status) {
+    const select = groups[group].querySelectorAll('select')[index];
+    select.value = status;
+    select.dispatchEvent(new window.Event('change', {bubbles: true}));
+  }
+  mark(0, 0, 'Reviewed');
+  mark(1, 0, 'Follow up');
+  mark(1, 1, 'N/A');
+  submit();
+  assert.equal(get('#audit-counts').textContent, 'Pending: 9 · Reviewed: 1 · Follow up: 1 · N/A: 1');
+  const csv = await exportCsv();
+  assert.match(csv, /"Google Analytics 4","Ownership",.*,"Reviewed",""/);
+  assert.match(csv, /"Hosting","Ownership",.*,"Follow up","Unverified guidance"/);
+  assert.doesNotMatch(csv, /Demo Bakery|Demo Studio/);
+
+  window.confirm = () => false;
+  get('[value=ga4]').click();
+  submit();
+  assert.equal(get('#output').hidden, false);
+  assert.equal(get('[value=ga4]').checked, true);
+  assert.equal(await exportCsv(), csv);
+  window.confirm = () => true;
+  get('#client').value = 'New Bakery';
+  get('#client').dispatchEvent(new window.Event('input', {bubbles: true}));
+  submit();
+  assert.equal(await exportCsv(), audit('csv', platforms));
+  assert.match(get('#guide').value, /New Bakery/);
+});

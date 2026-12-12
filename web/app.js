@@ -7,6 +7,8 @@
   const messageField = document.getElementById('message');
   const followUp = document.getElementById('follow-up');
   const followUpDraft = document.getElementById('follow-up-draft');
+  const questionPlatforms = document.getElementById('question-platforms');
+  const copyQuestions = document.getElementById('copy-follow-up');
   const changes = document.getElementById('changes');
   const copyChanges = document.getElementById('copy-changes');
   const stillOpenPanel = document.getElementById('still-open');
@@ -36,14 +38,6 @@
   let earlierAudit;
   let teammateAudit;
   let revision = 0;
-  const questions = {
-    Ownership: 'Who on your team holds owner or administrator access?',
-    Billing: 'Who manages billing and renewals?',
-    Access: 'Which people and integrations still need access, and for what work?',
-    Security: 'Has your team checked sign-in protection and account recovery with a backup contact?',
-    Offboarding: 'Who will remove our access and check that your team can still sign in?',
-    Evidence: 'Who reviewed this, when did they review it, and who will handle any next steps?'
-  };
 
   function counts(marks) {
     return statuses.map(status =>
@@ -111,25 +105,20 @@
   });
 
   function updateFollowUp() {
-    const flagged = auditRows.filter(row => row.status === 'Follow up');
-    followUp.hidden = !flagged.length;
-    if (!flagged.length) {
-      followUp.open = false;
-      followUpDraft.value = '';
-      return;
-    }
-    const lines = ['Could you help us confirm the following items for each platform listed?', ''];
-    for (const {area} of auditItems) {
-      const names = flagged.filter(row => row.area === area).map(row => row.platform);
-      if (names.length) lines.push(`- ${names.join(', ')} — ${questions[area]}`);
-    }
-    const warnings = new Set(flagged.filter(row => row.unverified).map(row => row.platform));
-    if (warnings.size) {
-      lines.push('', `Unverified guidance for ${[...warnings].join(', ')}. Please check the provider’s current instructions.`);
-    }
-    lines.push('', 'Please leave out passwords, codes, tokens and payment details.');
-    followUpDraft.value = lines.join('\n');
+    followUp.hidden = !auditRows.some(row => row.status === 'Follow up');
+    if (followUp.hidden) followUp.open = false;
+    const selected = new Set(Array.from(questionPlatforms.querySelectorAll('input:checked'), box => box.value));
+    const draft = followUpQuestions(auditRows.filter(row => selected.has(row.platformId)));
+    followUpDraft.value = draft;
+    followUpDraft.hidden = copyQuestions.disabled = !draft;
+    document.getElementById('question-status').textContent = draft ? ''
+      : selected.size ? 'No follow-ups for these platforms. Choose another platform.'
+      : 'Select a platform to draft questions.';
   }
+  questionPlatforms.addEventListener('change', () => {
+    actionStatus.textContent = '';
+    updateFollowUp();
+  });
 
   function updateComparison() {
     document.getElementById('comparison').hidden = !earlierAudit;
@@ -493,6 +482,9 @@
     markHistory.length = historyIndex = 0;
     updateHistory();
     auditPlatforms.replaceChildren();
+    followUp.open = false;
+    questionPlatforms.replaceChildren();
+    document.getElementById('question-selection').hidden = platforms.length < 2;
     assignment.hidden = platforms.length < 2;
     assignment.open = false;
     assignmentPlatforms.replaceChildren();
@@ -502,6 +494,9 @@
     auditRows = [];
     earlierAudit = undefined;
     for (const platform of platforms) {
+      const option = platformOption(platform, 'question');
+      option.querySelector('input').checked = true;
+      questionPlatforms.append(option);
       if (!assignment.hidden) assignmentPlatforms.append(platformOption(platform, 'assigned'));
       // Adding a platform can shift every row in the checklist.
       const rows = previousRows.filter(row => row.platformId === platform.id);
@@ -633,7 +628,7 @@
     }
   }
   document.getElementById('copy-message').addEventListener('click', () => copy(messageField));
-  document.getElementById('copy-follow-up').addEventListener('click', () => copy(followUpDraft));
+  copyQuestions.addEventListener('click', () => copy(followUpDraft));
   copyChanges.addEventListener('click', () => copy(changes));
   document.getElementById('copy-still-open').addEventListener('click', () => copy(stillOpenList));
   document.getElementById('clear-comparison').addEventListener('click', () => {

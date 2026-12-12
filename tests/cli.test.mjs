@@ -1224,6 +1224,91 @@ test('client questions group only flagged checks and keep warnings specific to t
   assert.equal(draft.value, '');
 });
 
+test('offline and CLI questions share a draft and omit excluded platforms and warnings', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'gtm', 'hosting'].includes(p.id));
+  const {window, get, restore} = await restoreFixture(t, platforms);
+  window.confirm = () => true;
+  const csv = audit('csv', platforms).replaceAll('"Pending"', '"Follow up"');
+  const [header, ...rows] = csv.trimEnd().split('\r\n');
+  const sorted = [header, ...rows.reverse()].join('\n');
+  const {current} = comparisonFiles(t);
+  fs.writeFileSync(current, sorted);
+  const questions = (...args) => run('questions', '--current', current, ...args);
+  await restore(sorted);
+  const draft = get('#follow-up-draft');
+  assert.equal(questions().stdout, draft.value + '\n');
+  assert.match(draft.value, /Unverified guidance for Hosting/);
+  get('#follow-up').open = true;
+  get('#question-platforms input[value=hosting]').click();
+  const selected = questions('--platforms', 'ga4,gtm');
+  assert.equal(selected.status, 0, selected.stderr);
+  assert.equal(selected.stdout, draft.value + '\n');
+  assert.equal(selected.stdout.match(/^- Google Analytics 4, Google Tag Manager — /gm).length, 6);
+  assert.doesNotMatch(selected.stdout, /Hosting|Unverified|Demo|sample-|\.csv/);
+  let copied;
+  Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+  get('#copy-follow-up').click();
+  assert.equal(copied, draft.value);
+  get('#question-platforms input[value=ga4]').click();
+  get('#question-platforms input[value=gtm]').click();
+  assert.equal(draft.value, '');
+  assert.ok(get('#copy-follow-up').disabled);
+  assert.match(get('#question-status').textContent, /Select a platform/);
+  assert.equal(await downloadAudit(window, get), csv);
+  assert.equal(fs.readFileSync(current, 'utf8'), sorted);
+});
+
+test('question selection survives edits, undo and restore without falling back to other platforms', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore} = await restoreFixture(t, platforms);
+  window.confirm = () => true;
+  const blank = audit('csv', platforms);
+  const hostingOnly = blank.replace(/"Pending","Unverified guidance"/g, '"Follow up","Unverified guidance"');
+  await restore(hostingOnly);
+  get('#follow-up').open = true;
+  get('#question-platforms input[value=hosting]').click();
+  const draft = get('#follow-up-draft');
+  assert.equal(draft.value, '');
+  assert.match(get('#question-status').textContent, /No follow-ups/);
+  const first = get('#audit-platforms select');
+  first.value = 'Follow up';
+  first.dispatchEvent(new window.Event('change'));
+  assert.match(draft.value, /Google Analytics 4/);
+  assert.doesNotMatch(draft.value, /Hosting/);
+  get('#undo-audit').click();
+  assert.equal(draft.value, '');
+  assert.ok(get('#copy-follow-up').disabled);
+  await restore(blank.replaceAll('Pending', 'Follow up'));
+  assert.doesNotMatch(draft.value, /Hosting/);
+  assert.equal(get('#copy-follow-up').disabled, false);
+  get('#platforms input[value=ga4]').click();
+  get('#builder').requestSubmit();
+  assert.equal(get('#follow-up').open, false);
+  assert.ok(get('#question-selection').hidden);
+  assert.match(draft.value, /Unverified guidance for Hosting/);
+});
+
+test('questions distinguishes no follow-ups from invalid input and checks even excluded rows', t => {
+  const {current, marked} = mergeFiles(t);
+  const csv = marked('Reviewed', 'N/A', 'Pending', 'Reviewed', 'Pending', 'Pending', 'Follow up');
+  fs.writeFileSync(current, csv);
+  const questions = ids => run('questions', '--current', current, '--platforms', ids);
+  const empty = questions('ga4');
+  assert.equal(empty.status, 0);
+  assert.equal(empty.stdout, '');
+  assert.match(empty.stderr, /No checks marked Follow up/);
+  for (const ids of ['hosting,gtm', 'hosting,hosting', 'unknown']) {
+    const result = questions(ids);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+  }
+  fs.writeFileSync(current, csv.replace('Reviewed', 'DemoCell'));
+  const invalid = questions('hosting');
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+  assert.doesNotMatch(invalid.stderr, /sample-|DemoCell/);
+});
+
 test('restored follow-ups cover every area, support manual copy and clear on a new guide', async t => {
   const platforms = loadPlatforms().filter(p => p.id === 'ga4');
   const {window, get, restore} = await restoreFixture(t, platforms);

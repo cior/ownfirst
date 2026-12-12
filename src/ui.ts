@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareAuditRows, openCheckLines } from './compare.js';
 import { mergeDecision } from './merge.js';
-import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, html } from './core.js';
+import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, followUpQuestions, html } from './core.js';
 
 const assets = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 /** Produce a fully offline document. Data is encoded for safe embedding in a script element. */
@@ -77,6 +77,11 @@ export function buildUi(platforms: Platform[]): string {
 <p class="audit-note">Mark a check <strong>Follow up</strong> to draft questions for your client.</p>
 <details id="follow-up" hidden>
 <summary>Client follow-up questions</summary>
+<fieldset id="question-selection">
+<legend>Include in this draft</legend>
+<div id="question-platforms" class="platforms"></div>
+</fieldset>
+<p class="audit-note" id="question-status" role="status"></p>
 <textarea id="follow-up-draft" readonly aria-label="Client follow-up draft"></textarea>
 <button type="button" class="text-button" id="copy-follow-up">Copy questions</button>
 </details>
@@ -119,5 +124,6 @@ const statuses = ${JSON.stringify(statuses)}; const readCsv = ${readCsv.toString
 const compareAuditRows = ${compareAuditRows.toString()};
 const openCheckLines = ${openCheckLines.toString()};
 const mergeDecision = ${mergeDecision.toString()};
+const followUpQuestions = ${followUpQuestions.toString()};
 const guide = ${guide.toString()}; const clientMessage = ${clientMessage.toString()}; const html = ${html.toString()};\n${js}</script></body></html>`;
 }

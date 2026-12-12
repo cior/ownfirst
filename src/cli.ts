@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage } from './core.js';
+import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,followUpQuestions } from './core.js';
 import { readAuditFile, selectAuditRows, writeAuditFile } from './snapshot.js';
 import { auditStatus } from './status.js';
 import { compareAudits } from './compare.js';
@@ -12,6 +12,7 @@ ownfirst message --platforms ga4,gtm --client NAME --agency NAME
 ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--format md|json] [--fail-on-open]
+ownfirst questions --current FILE [--platforms ga4,gtm]
 ownfirst compare --earlier FILE --current FILE [--format md|json] [--still-open]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
 ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--out FILE]
@@ -39,6 +40,7 @@ async function main(args:string[]):Promise<number>{
    ui: ['--out'],
    audit: ['--format', '--platforms'],
    status: ['--current', '--format', '--fail-on-open'],
+   questions: ['--current', '--platforms'],
    compare: ['--earlier', '--current', '--format', '--still-open'],
    extract: ['--current', '--platforms', '--out'],
    merge: ['--base', '--current', '--teammate', '--platforms', '--out'],
@@ -62,6 +64,14 @@ async function main(args:string[]):Promise<number>{
      return platform;
    });
  };
+ if (command === 'questions') {
+   const rows = readAuditFile(requireString('--current'), 'current', ps.flatMap(platformAudit));
+   const selected = '--platforms' in flags ? selectAuditRows(rows, selectPlatforms().map(p => p.name)) : rows;
+   const draft = followUpQuestions(selected);
+   if (draft) console.log(draft);
+   else console.error('No checks marked Follow up for the selected platforms.');
+   return 0;
+ }
  if (command === 'status') {
    const format = flags['--format'] ?? 'md';
    if (format !== 'md' && format !== 'json') throw new Error('status format must be md or json');

@@ -53,6 +53,30 @@ export function platformAudit(platform: Platform): AuditRow[] {
   }));
 }
 
+export function followUpQuestions(rows: AuditRow[]): string {
+  const flagged = rows.filter(row => row.status === 'Follow up');
+  if (!flagged.length) return '';
+  const questions: Record<string, string> = {
+    Ownership: 'Who on your team holds owner or administrator access?',
+    Billing: 'Who manages billing and renewals?',
+    Access: 'Which people and integrations still need access, and for what work?',
+    Security: 'Has your team checked sign-in protection and account recovery with a backup contact?',
+    Offboarding: 'Who will remove our access and check that your team can still sign in?',
+    Evidence: 'Who reviewed this, when did they review it, and who will handle any next steps?'
+  };
+  const lines = ['Could you help us confirm the following items for each platform listed?', ''];
+  for (const {area} of auditItems) {
+    const names = flagged.filter(row => row.area === area).map(row => row.platform);
+    if (names.length) lines.push(`- ${names.join(', ')} — ${questions[area]}`);
+  }
+  const warnings = new Set(flagged.filter(row => row.unverified).map(row => row.platform));
+  if (warnings.size) {
+    lines.push('', `Unverified guidance for ${[...warnings].join(', ')}. Please check the provider’s current instructions.`);
+  }
+  lines.push('', 'Please leave out passwords, codes, tokens and payment details.');
+  return lines.join('\n');
+}
+
 export function csvCell(value: string): string {
   const prefix = /^\s*[=+\-@]/.test(value) ? "'" : '';
   return '"' + prefix + value.replace(/"/g, '""') + '"';

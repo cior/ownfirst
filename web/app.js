@@ -5,16 +5,107 @@
   const actionStatus = document.getElementById('action-status');
   const guideField = document.getElementById('guide');
   const messageField = document.getElementById('message');
+  const auditFile = document.getElementById('audit-file');
+  const restoreStatus = document.getElementById('restore-status');
   let rendered = '';
   let currentSetup;
   let auditRows = [];
+  let revision = 0;
   const statuses = ['Pending', 'Reviewed', 'Follow up', 'N/A'];
 
-  function updateCounts() {
-    document.getElementById('audit-counts').textContent = statuses.map(status =>
-      `${status}: ${auditRows.filter(row => row.status === status).length}`
+  function counts(marks) {
+    return statuses.map(status =>
+      `${status}: ${marks.filter(mark => mark === status).length}`
     ).join(' · ');
   }
+
+  function updateCounts() {
+    document.getElementById('audit-counts').textContent = counts(auditRows.map(row => row.status));
+  }
+
+  function invalidateRestore() {
+    revision++;
+    restoreStatus.textContent = '';
+  }
+
+  // Accept quoted and unquoted cells, including doubled quotes and commas in checks.
+  function readCsv(text) {
+    const csv = text.replace(/^\uFEFF/, '');
+    const cell = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r?\n|$)/y;
+    const records = [];
+    while (cell.lastIndex < csv.length) {
+      const record = [];
+      for (let i = 0; i < 5; i++) {
+        const match = cell.exec(csv);
+        if (!match || (match[3] === ',') !== (i < 4)) throw new Error('Invalid CSV');
+        record.push(match[1] === undefined ? match[2] : match[1].replace(/""/g, '"'));
+      }
+      records.push(record);
+    }
+    return records;
+  }
+
+  function restoredMarks(text) {
+    const [header, ...records] = readCsv(text);
+    const [expectedHeader, ...expected] = readCsv(auditCsv(auditRows));
+    if (JSON.stringify(header) !== JSON.stringify(expectedHeader) || records.length !== expected.length) {
+      throw new Error('Unexpected audit format');
+    }
+    // Match the exported text, including warnings, even after a spreadsheet sort.
+    const key = ([platform, area, check, , warning]) => JSON.stringify([platform, area, check, warning]);
+    const byCheck = new Map();
+    for (const record of records) {
+      const status = record[3];
+      if (!statuses.includes(status) || byCheck.has(key(record))) throw new Error('Invalid mark');
+      byCheck.set(key(record), status);
+    }
+    return expected.map(record => {
+      const status = byCheck.get(key(record));
+      if (!status) throw new Error('Mismatched check');
+      byCheck.delete(key(record));
+      return status;
+    });
+  }
+
+  document.getElementById('restore-audit').addEventListener('click', () => auditFile.click());
+  auditFile.addEventListener('change', () => {
+    const file = auditFile.files[0];
+    if (!file) return;
+    auditFile.value = '';
+    invalidateRestore();
+    actionStatus.textContent = '';
+    if (file.size > 128 * 1024) {
+      restoreStatus.textContent = 'Choose an ownfirst audit CSV of 128 KB or less.';
+      return;
+    }
+    const started = revision;
+    const reader = new FileReader();
+    reader.onerror = () => {
+      if (started === revision) restoreStatus.textContent = 'Could not read this file. Your marks are unchanged.';
+    };
+    reader.onload = () => {
+      if (started !== revision) return;
+      let marks;
+      try {
+        marks = restoredMarks(reader.result);
+      } catch {
+        restoreStatus.textContent = 'No marks changed. Use a complete ownfirst CSV for the same platforms. Only status values may change.';
+        return;
+      }
+      if (!window.confirm(`Replace all audit marks for ${currentSetup.client}? The CSV contains no client name. Check that it belongs to this client.\n\n${counts(marks)}`)) {
+        restoreStatus.textContent = 'Restore canceled. Your marks are unchanged.';
+        return;
+      }
+      const selects = document.querySelectorAll('#audit-platforms select');
+      marks.forEach((status, i) => {
+        auditRows[i].status = status;
+        selects[i].value = status;
+      });
+      updateCounts();
+      restoreStatus.textContent = `Restored ${marks.length} checks from CSV.`;
+    };
+    reader.readAsText(file);
+  });
 
   function buildAudit(platforms) {
     const container = document.getElementById('audit-platforms');
@@ -45,6 +136,7 @@
         for (const status of statuses) select.add(new Option(status, status));
         select.value = row.status;
         select.addEventListener('change', () => {
+          invalidateRestore();
           row.status = select.value;
           updateCounts();
           actionStatus.textContent = '';
@@ -68,10 +160,12 @@
     label.append(input, name); platformList.append(label);
   }
   form.addEventListener('input', () => {
+    invalidateRestore();
     document.getElementById('empty').hidden = false; document.getElementById('output').hidden = true;
     formStatus.textContent = ''; actionStatus.textContent = '';
   });
   form.addEventListener('submit', event => {
+    invalidateRestore();
     event.preventDefault(); formStatus.textContent = '';
     const client = document.getElementById('client').value.trim();
     const agency = document.getElementById('agency').value.trim();

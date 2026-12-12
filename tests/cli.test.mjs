@@ -129,3 +129,123 @@ test('offline audit tracks independent marks, exports current CSV and guards uns
   assert.equal(await exportCsv(), audit('csv', platforms));
   assert.match(get('#guide').value, /New Bakery/);
 });
+
+async function restoreFixture(t, platforms) {
+  const {JSDOM, VirtualConsole} = await import('jsdom');
+  const {buildUi} = await import('../dist/ui.js');
+  const errors = [];
+  const virtualConsole = new VirtualConsole().on('jsdomError', error => errors.push(error));
+  const {window} = new JSDOM(buildUi(platforms), {runScripts: 'dangerously', virtualConsole});
+  t.after(() => { window.close(); assert.deepEqual(errors, []); });
+  const get = selector => window.document.querySelector(selector);
+  get('#client').value = 'Demo Bakery';
+  get('#agency').value = 'Demo Studio';
+  for (const input of window.document.querySelectorAll('input[name=platform]')) input.click();
+  get('#builder').requestSubmit();
+  const file = get('#audit-file');
+  let opened = false;
+  file.click = () => { opened = true; };
+  get('#restore-audit').click();
+  assert.ok(opened);
+  let finished;
+  window.FileReader = class extends window.FileReader {
+    constructor() {
+      super();
+      finished = new Promise(resolve => this.addEventListener('loadend', resolve));
+    }
+  };
+  function restore(text) {
+    finished = undefined;
+    const csv = new window.File([text], 'review.csv', {type: 'text/csv'});
+    Object.defineProperty(file, 'files', {value: [csv], configurable: true});
+    file.dispatchEvent(new window.Event('change', {bubbles: true}));
+    return finished;
+  }
+  const values = () => Array.from(window.document.querySelectorAll('#audit-platforms select'), s => s.value);
+  return {window, get, restore, values};
+}
+
+test('offline restore matches sorted spreadsheet rows to all platforms and re-exports the marks', async t => {
+  const platforms = loadPlatforms();
+  platforms[0].name = 'Demo, "Studio"';
+  const {window, get, restore, values} = await restoreFixture(t, platforms);
+  const marks = ['Reviewed', 'N/A', 'Pending', 'Follow up'];
+  let index = 0;
+  const original = audit('csv', platforms).replaceAll('"Pending"', () => '"' + marks[index++ % 4] + '"');
+  const [header, ...rows] = original.trimEnd().split('\r\n');
+  const sorted = '\uFEFF' + [header, ...rows.reverse()].join('\n').replaceAll('"Reviewed"', 'Reviewed').replaceAll(/,""$/gm, ',');
+  const prompts = [];
+  window.confirm = message => { prompts.push(message); return true; };
+  const guide = get('#guide').value;
+  await restore(sorted);
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /Demo Bakery.*no client name/);
+  assert.match(prompts[0], /Pending: 13 · Reviewed: 14 · Follow up: 13 · N\/A: 14/);
+  assert.equal(get('#audit-counts').textContent, 'Pending: 13 · Reviewed: 14 · Follow up: 13 · N/A: 14');
+  assert.match(get('#restore-status').textContent, /Restored 54 checks/);
+  assert.deepEqual(values(), Array.from({length: 54}, (_, i) => marks[i % 4]));
+  assert.equal(get('#guide').value, guide);
+  let blob;
+  window.URL.createObjectURL = value => { blob = value; return 'blob:example'; };
+  window.URL.revokeObjectURL = () => {};
+  window.HTMLAnchorElement.prototype.click = () => {};
+  get('#download-audit').click();
+  const reader = new window.FileReader();
+  const exported = new Promise(resolve => { reader.onload = () => resolve(reader.result); });
+  reader.readAsText(blob);
+  assert.equal(await exported, original);
+});
+
+test('invalid, mismatched and canceled imports preserve all marks and counts', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore, values} = await restoreFixture(t, platforms);
+  const csv = audit('csv', platforms);
+  const select = get('#audit-platforms select');
+  select.value = 'Follow up';
+  select.dispatchEvent(new window.Event('change'));
+  const before = values();
+  const totals = get('#audit-counts').textContent;
+  let confirmations = 0;
+  window.confirm = () => { confirmations++; return false; };
+  const lines = csv.trimEnd().split('\r\n');
+  for (const invalid of [
+    '', audit('csv'), csv.replace('status', 'result'), csv.replace('Pending', 'Done'),
+    csv.replace('Unverified guidance', ''), csv.replace('Google Analytics 4', 'Other'),
+    csv.replace('Identify', 'Changed'), csv.replace('"Ownership"', '"Ownership'),
+    lines.slice(0, -1).join('\n'), [...lines.slice(0, -1), lines[1]].join('\n'),
+    csv + lines[1], csv.trimEnd() + ',extra', 'x'.repeat(128 * 1024 + 1)
+  ]) {
+    await restore(invalid);
+    assert.match(get('#restore-status').textContent, /No marks changed|128 KB/);
+    assert.equal(confirmations, 0);
+    assert.deepEqual(values(), before);
+    assert.equal(get('#audit-counts').textContent, totals);
+  }
+  await restore(csv);
+  assert.equal(confirmations, 1);
+  assert.match(get('#restore-status').textContent, /canceled/);
+  assert.deepEqual(values(), before);
+  assert.equal(get('#audit-counts').textContent, totals);
+});
+
+test('a pending CSV read cannot overwrite a newer edit or a different guide', async t => {
+  const platforms = loadPlatforms().slice(0, 1);
+  const {window, get, restore, values} = await restoreFixture(t, platforms);
+  const csv = audit('csv', platforms).replaceAll('Pending', 'Reviewed');
+  let confirmations = 0;
+  window.confirm = () => { confirmations++; return true; };
+  const first = restore(csv);
+  const select = get('#audit-platforms select');
+  select.value = 'N/A';
+  select.dispatchEvent(new window.Event('change'));
+  await first;
+  assert.equal(values()[0], 'N/A');
+  assert.equal(confirmations, 0);
+  const second = restore(csv);
+  get('#client').value = 'Another Bakery';
+  get('#builder').requestSubmit();
+  await second;
+  assert.equal(confirmations, 1); // Only the existing prompt to discard the previous guide.
+  assert.ok(values().every(mark => mark === 'Pending'));
+  assert.match(get('#guide').value, /Another Bakery/);
+});

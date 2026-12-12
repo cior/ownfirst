@@ -28,7 +28,11 @@ node dist/cli.js validate
 
 After creating a guide in the offline builder, expand a platform under **Day-one ownership audit**. Each platform has its own six checks. For example, mark Analytics ownership **Reviewed** and Tag Manager ownership **Follow up**. The totals keep **Pending**, **Reviewed**, **Follow up** and **N/A** separate. These marks reflect your review and cannot verify a live account.
 
-Use **Download audit CSV** before closing or reloading the page. The CSV includes the platform, area, check, current status and any unverified guidance warning. It omits the client and agency names. Marks live only in the open page. You can continue working in a spreadsheet, but the builder cannot import the CSV.
+Use **Download audit CSV** before closing or reloading the page. The CSV includes the platform, area, check, current status and any unverified guidance warning. Marks live only in the open page unless you download a copy.
+
+To resume, create a guide with the same platforms, choose **Restore audit CSV** and review the incoming totals before replacing your marks. **Check that the file belongs to this client.** The CSV omits both names, so the builder cannot tell two clients with the same platforms apart. The file is read locally.
+
+You can sort the rows or edit the status column in a spreadsheet. Keep the original columns, every check and all warnings intact. Save as comma-separated UTF-8 CSV (up to 128 KB) using only `Pending`, `Reviewed`, `Follow up` or `N/A` for statuses. A duplicate, missing or changed check, including outdated guidance, cancels the entire import and leaves your marks intact.
 
 For a blank worksheet, add `--platforms` to `audit`. Selecting `ga4,gtm` produces 12 checks in that order. Markdown uses unchecked boxes. CSV and JSON start each check at `Pending`. Omit `--platforms` for the original six general checks.
 

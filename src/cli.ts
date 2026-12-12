@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,followUpQuestions } from './core.js';
+import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,followUpQuestions,auditItems } from './core.js';
 import { readAuditFile, selectAuditRows, writeAuditFile } from './snapshot.js';
 import { auditStatus } from './status.js';
 import { compareAudits } from './compare.js';
@@ -12,7 +12,7 @@ ownfirst message --platforms ga4,gtm --client NAME --agency NAME
 ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--format md|json] [--fail-on-open]
-ownfirst questions --current FILE [--platforms ga4,gtm]
+ownfirst questions --current FILE [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
 ownfirst compare --earlier FILE --current FILE [--format md|json] [--still-open]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
 ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--out FILE]
@@ -40,7 +40,7 @@ async function main(args:string[]):Promise<number>{
    ui: ['--out'],
    audit: ['--format', '--platforms'],
    status: ['--current', '--format', '--fail-on-open'],
-   questions: ['--current', '--platforms'],
+   questions: ['--current', '--platforms', '--area'],
    compare: ['--earlier', '--current', '--format', '--still-open'],
    extract: ['--current', '--platforms', '--out'],
    merge: ['--base', '--current', '--teammate', '--platforms', '--out'],
@@ -67,9 +67,16 @@ async function main(args:string[]):Promise<number>{
  if (command === 'questions') {
    const rows = readAuditFile(requireString('--current'), 'current', ps.flatMap(platformAudit));
    const selected = '--platforms' in flags ? selectAuditRows(rows, selectPlatforms().map(p => p.name)) : rows;
-   const draft = followUpQuestions(selected);
+   let area = '';
+   if ('--area' in flags) {
+     const requested = requireString('--area').trim().toLowerCase();
+     const match = auditItems.find(item => item.area.toLowerCase() === requested);
+     if (!match) throw new Error(`Choose an area from ${auditItems.map(item => item.area).join(', ')}`);
+     area = match.area;
+   }
+   const draft = followUpQuestions(selected, area);
    if (draft) console.log(draft);
-   else console.error('No checks marked Follow up for the selected platforms.');
+   else console.error(`No checks marked Follow up for the selected platforms${area ? ' in ' + area : ''}.`);
    return 0;
  }
  if (command === 'status') {

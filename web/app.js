@@ -8,6 +8,7 @@
   const followUp = document.getElementById('follow-up');
   const followUpDraft = document.getElementById('follow-up-draft');
   const questionPlatforms = document.getElementById('question-platforms');
+  const questionArea = document.getElementById('question-area');
   const copyQuestions = document.getElementById('copy-follow-up');
   const changes = document.getElementById('changes');
   const copyChanges = document.getElementById('copy-changes');
@@ -95,7 +96,10 @@
     }
   }
 
-  for (const {area} of auditItems) auditArea.add(new Option(area, area));
+  for (const {area} of auditItems) {
+    auditArea.add(new Option(area, area));
+    questionArea.add(new Option(area, area));
+  }
   for (const status of statuses) auditStatus.add(new Option(status, status));
   for (const picker of [auditArea, auditStatus]) {
     picker.addEventListener('change', () => updateChecklist(true));
@@ -108,17 +112,24 @@
     followUp.hidden = !auditRows.some(row => row.status === 'Follow up');
     if (followUp.hidden) followUp.open = false;
     const selected = new Set(Array.from(questionPlatforms.querySelectorAll('input:checked'), box => box.value));
-    const draft = followUpQuestions(auditRows.filter(row => selected.has(row.platformId)));
+    const rows = auditRows.filter(row => selected.has(row.platformId) && row.status === 'Follow up');
+    for (const option of questionArea.options) {
+      const count = option.value ? rows.filter(row => row.area === option.value).length : rows.length;
+      option.textContent = `${option.value || 'All areas'} (${count})`;
+    }
+    const draft = followUpQuestions(rows, questionArea.value);
     followUpDraft.value = draft;
     followUpDraft.hidden = copyQuestions.disabled = !draft;
     document.getElementById('question-status').textContent = draft ? ''
-      : selected.size ? 'No follow-ups for these platforms. Choose another platform.'
+      : selected.size ? 'No follow-ups match this selection.'
       : 'Select a platform to draft questions.';
   }
-  questionPlatforms.addEventListener('change', () => {
-    actionStatus.textContent = '';
-    updateFollowUp();
-  });
+  for (const picker of [questionPlatforms, questionArea]) {
+    picker.addEventListener('change', () => {
+      actionStatus.textContent = '';
+      updateFollowUp();
+    });
+  }
 
   function updateComparison() {
     document.getElementById('comparison').hidden = !earlierAudit;
@@ -484,6 +495,7 @@
     auditPlatforms.replaceChildren();
     followUp.open = false;
     questionPlatforms.replaceChildren();
+    questionArea.value = '';
     document.getElementById('question-selection').hidden = platforms.length < 2;
     assignment.hidden = platforms.length < 2;
     assignment.open = false;

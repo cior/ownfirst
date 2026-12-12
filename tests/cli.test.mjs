@@ -1258,6 +1258,77 @@ test('offline and CLI questions share a draft and omit excluded platforms and wa
   assert.equal(fs.readFileSync(current, 'utf8'), sorted);
 });
 
+test('question area narrows the draft across selected platforms without changing the audit', async t => {
+  const {current, marked} = mergeFiles(t);
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore} = await restoreFixture(t, platforms);
+  window.confirm = () => true;
+  const csv = marked('Follow up', 'Follow up', 'Pending', 'Pending', 'Pending', 'Pending', 'Follow up');
+  fs.writeFileSync(current, csv);
+  await restore(csv);
+  get('#follow-up').open = true;
+  const picker = get('#question-area');
+  const draft = get('#follow-up-draft');
+  const choose = area => {
+    picker.value = area;
+    picker.dispatchEvent(new window.Event('change'));
+  };
+  const questions = (...args) => run('questions', '--current', current, '--area', ...args);
+  assert.equal(picker.selectedOptions[0].textContent, 'All areas (3)');
+  choose('Billing');
+  assert.equal(picker.selectedOptions[0].textContent, 'Billing (1)');
+  assert.match(draft.value, /Google Analytics 4 — Who manages billing/);
+  assert.doesNotMatch(draft.value, /Hosting|Unverified|administrator/);
+  assert.equal(questions('billing').stdout, draft.value + '\n');
+  choose('Ownership');
+  assert.match(draft.value, /Google Analytics 4, Hosting — Who on your team/);
+  get('#question-platforms input[value=ga4]').click();
+  assert.equal(picker.selectedOptions[0].textContent, 'Ownership (1)');
+  assert.match(draft.value, /Unverified guidance for Hosting/);
+  assert.doesNotMatch(draft.value, /Analytics|billing/);
+  assert.equal(questions('Ownership', '--platforms', 'hosting').stdout, draft.value + '\n');
+  choose('Billing');
+  assert.equal(draft.value, '');
+  assert.ok(get('#copy-follow-up').disabled);
+  assert.match(get('#question-status').textContent, /No follow-ups/);
+  const empty = questions('billing', '--platforms', 'hosting');
+  assert.equal(empty.status, 0);
+  assert.equal(empty.stdout, '');
+  assert.match(empty.stderr, /No checks marked Follow up.*Billing/);
+  assert.equal(await downloadAudit(window, get), csv);
+  choose('');
+  assert.match(draft.value, /Hosting — Who on your team/);
+  assert.doesNotMatch(draft.value, /Analytics/);
+  choose('Billing');
+  await restore(csv.replaceAll('Pending', 'Follow up'));
+  assert.equal(picker.value, 'Billing');
+  assert.match(draft.value, /Hosting — Who manages billing/);
+  get('#undo-audit').click();
+  assert.equal(draft.value, '');
+  get('#platforms input[value=ga4]').click();
+  get('#builder').requestSubmit();
+  assert.equal(picker.value, '');
+  assert.match(draft.value, /Hosting — Who on your team/);
+  choose('Billing');
+  assert.equal(draft.value, '');
+});
+
+test('questions rejects unknown areas and malformed rows outside the requested area', t => {
+  const {current, marked} = mergeFiles(t);
+  const csv = marked('Reviewed', 'Follow up');
+  fs.writeFileSync(current, csv);
+  const questions = area => run('questions', '--current', current, '--area', area);
+  const unknown = questions('biling');
+  assert.equal(unknown.status, 2);
+  assert.equal(unknown.stdout, '');
+  assert.match(unknown.stderr, /Ownership, Billing, Access, Security, Offboarding, Evidence/);
+  fs.writeFileSync(current, csv.replace('Reviewed', 'DemoCell'));
+  const invalid = questions('billing');
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+  assert.doesNotMatch(invalid.stderr, /DemoCell/);
+});
+
 test('question selection survives edits, undo and restore without falling back to other platforms', async t => {
   const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
   const {window, get, restore} = await restoreFixture(t, platforms);

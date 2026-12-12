@@ -81,6 +81,10 @@ export function buildUi(platforms: Platform[]): string {
 <legend>Include in this draft</legend>
 <div id="question-platforms" class="platforms"></div>
 </fieldset>
+<div class="area-picker">
+<label for="question-area">Questions about</label>
+<select id="question-area"><option value="">All areas</option></select>
+</div>
 <p class="audit-note" id="question-status" role="status"></p>
 <textarea id="follow-up-draft" readonly aria-label="Client follow-up draft"></textarea>
 <button type="button" class="text-button" id="copy-follow-up">Copy questions</button>

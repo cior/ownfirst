@@ -145,16 +145,22 @@ Review the draft and choose **Copy questions**. It includes only checks currentl
 
 If one contact handles Analytics and Tag Manager and another handles Hosting, clear **Hosting** under **Include in this draft** before copying the first message. Then select only **Hosting** for the second. Each draft includes warnings only for platforms mentioned in its questions. If the selection has no follow-ups, copying is disabled.
 
-The selection affects only the draft. Your marks, CSV and teammate assignments stay intact. All platforms start selected when you create a guide with different names or platforms. Restoring marks in the same guide keeps your selection.
+For a finance contact, choose **Billing** under **Questions about**. The number beside each area counts checks marked **Follow up** across the selected platforms. If two platforms need a billing answer, the draft groups both into one question. Choose **All areas** to include every flagged topic again.
+
+These choices affect only the draft. Your marks, checklist filters, CSV and teammate assignments stay intact. Creating a guide with different names or platforms resets the draft to all platforms and areas. Restoring marks in the same guide keeps your selection.
 
 You can also prepare plain text from a saved audit CSV. Use `list` to find platform IDs.
 
 ```sh
 node dist/cli.js questions --current march.csv --platforms ga4,gtm
 node dist/cli.js questions --current march.csv --platforms hosting
+node dist/cli.js questions --current march.csv --area billing
+node dist/cli.js questions --current march.csv --area access --platforms ga4,gtm
 ```
 
-Omit `--platforms` to include all follow-ups. The command validates the entire CSV before drafting. An invalid file or missing platform exits with code 2 and produces no draft. If nothing needs follow-up, the command exits with code 0, leaves standard output empty and explains why on standard error.
+Choose one area from `ownership`, `billing`, `access`, `security`, `offboarding` or `evidence`. Omit `--area` for all areas and `--platforms` for all platforms.
+
+The command validates the entire CSV before drafting. An invalid file, unknown area or missing platform exits with code 2 and produces no draft. If nothing in the selection needs follow-up, the command exits with code 0, leaves standard output empty and explains why on standard error.
 
 ## Share what changed since the last review
 

@@ -53,8 +53,8 @@ export function platformAudit(platform: Platform): AuditRow[] {
   }));
 }
 
-export function followUpQuestions(rows: AuditRow[]): string {
-  const flagged = rows.filter(row => row.status === 'Follow up');
+export function followUpQuestions(rows: AuditRow[], areaFilter = ''): string {
+  const flagged = rows.filter(row => row.status === 'Follow up' && (!areaFilter || row.area === areaFilter));
   if (!flagged.length) return '';
   const questions: Record<string, string> = {
     Ownership: 'Who on your team holds owner or administrator access?',

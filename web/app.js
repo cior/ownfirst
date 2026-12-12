@@ -16,6 +16,7 @@
   const applyMerge = document.getElementById('apply-merge');
   const mergeChoices = document.getElementById('merge-choices');
   const auditArea = document.getElementById('audit-area');
+  const auditStatus = document.getElementById('audit-status');
   const auditPlatforms = document.getElementById('audit-platforms');
   let expandedPlatforms;
   let rendered = '';
@@ -41,34 +42,61 @@
 
   function updateAudit() {
     document.getElementById('audit-counts').textContent = counts(auditRows.map(row => row.status));
-    updateAreaCounts();
+    updateChecklist();
     updateFollowUp();
     updateComparison();
     updateMergePreview();
   }
 
-  function updateAreaCounts() {
+  function updateChecklist(filtersChanged = false) {
     const area = auditArea.value;
+    const status = auditStatus.value;
+    const filtered = !!(area || status);
     const marks = auditRows.filter(row => row.area === area).map(row => row.status);
     document.getElementById('area-counts').textContent = area ? `${area} · ${counts(marks)}` : '';
+    const summary = document.getElementById('status-matches');
+    summary.textContent = '';
+    if (!filtered && !expandedPlatforms) return;
+    // Keep the original layout until both filters are clear.
+    if (!expandedPlatforms) {
+      expandedPlatforms = new Set(auditPlatforms.querySelectorAll('details[open]'));
+    }
+    let matches = 0;
+    let editing = false;
+    for (const group of auditPlatforms.children) {
+      let visible = false;
+      for (const label of group.querySelectorAll('.audit-check')) {
+        const select = label.querySelector('select');
+        const mark = select.value;
+        const matchesStatus = status === 'open' ? mark === 'Pending' || mark === 'Follow up' : !status || mark === status;
+        const match = (!area || label.dataset.area === area) && matchesStatus;
+        if (match) matches++;
+        // Arrow keys can change a native select several times before the user tabs away.
+        const keepFocus = !filtersChanged && select === document.activeElement;
+        label.hidden = !match && !keepFocus;
+        if (!match && keepFocus) editing = true;
+        if (!label.hidden) visible = true;
+      }
+      if (!filtered) group.open = expandedPlatforms.has(group);
+      else if (filtersChanged || group.hidden) group.open = visible;
+      group.hidden = !visible;
+    }
+    if (!filtered) expandedPlatforms = undefined;
+    if (status) {
+      const total = area ? marks.length : auditRows.length;
+      summary.textContent = `${matches} of ${total} checks match.`;
+      if (editing) summary.textContent += ' The edited check will hide when you leave it.';
+      else if (!matches) summary.textContent += ' Choose All statuses to see every mark in this view.';
+    }
   }
 
   for (const {area} of auditItems) auditArea.add(new Option(area, area));
-  auditArea.addEventListener('change', () => {
-    const area = auditArea.value;
-    if (!area && !expandedPlatforms) return;
-    // Remember the full checklist layout across switches between individual areas.
-    if (area && !expandedPlatforms) {
-      expandedPlatforms = new Set(auditPlatforms.querySelectorAll('details[open]'));
-    }
-    for (const group of auditPlatforms.children) {
-      group.open = !!area || expandedPlatforms.has(group);
-      for (const label of group.querySelectorAll('.audit-check')) {
-        label.hidden = !!area && label.dataset.area !== area;
-      }
-    }
-    if (!area) expandedPlatforms = undefined;
-    updateAreaCounts();
+  for (const status of statuses) auditStatus.add(new Option(status, status));
+  for (const picker of [auditArea, auditStatus]) {
+    picker.addEventListener('change', () => updateChecklist(true));
+  }
+  auditPlatforms.addEventListener('focusout', () => {
+    if (auditStatus.value) updateChecklist();
   });
 
   function updateFollowUp() {
@@ -356,6 +384,7 @@
   function buildAudit(platforms, previousRows) {
     auditPlatforms.replaceChildren();
     auditArea.value = '';
+    auditStatus.value = '';
     expandedPlatforms = undefined;
     auditRows = [];
     earlierAudit = undefined;

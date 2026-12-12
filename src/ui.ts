@@ -74,8 +74,16 @@ export function buildUi(platforms: Platform[]): string {
 <option value="">All areas</option>
 </select>
 </div>
-<p class="audit-note" id="area-help">Choose one area to see it across platforms. CSV files, comparisons and client questions always cover the full audit.</p>
+<div class="area-picker">
+<label for="audit-status">Filter by status</label>
+<select id="audit-status" aria-controls="audit-platforms" aria-describedby="area-help">
+<option value="">All statuses</option>
+<option value="open">Open checks</option>
+</select>
+</div>
+<p class="audit-note" id="area-help">Open checks include Pending and Follow up. Filters only change the checklist view. Totals, CSV files, comparisons, merges and client questions include hidden checks.</p>
 <p class="audit-note" id="area-counts" role="status"></p>
+<p class="audit-note" id="status-matches" role="status"></p>
 <div id="audit-platforms"></div>
 </section>
 <p id="action-status" role="status" aria-live="polite"></p></div></section></div>

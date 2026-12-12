@@ -46,11 +46,13 @@ Removing a platform discards its marks, even if you add it back later. Changing 
 
 For a blank worksheet, add `--platforms` to `audit`. Selecting `ga4,gtm` produces 12 checks in that order. Markdown uses unchecked boxes. CSV and JSON start each check at `Pending`. Omit `--platforms` for the original six general checks.
 
-## Review one area across platforms
+## Find open checks across platforms
 
-Choose **Billing** under **Review by area** to see just the billing check for each selected platform. The counts below the menu track that area. The totals above it, CSV downloads and restores, comparisons and client questions still use the full audit.
+In the offline builder, choose **Open checks** under **Filter by status** to see everything marked **Pending** or **Follow up**. You can also select a single mark. For example, choose **Follow up** and set **Review by area** to **Billing** to see which platforms still need a billing answer.
 
-Switch areas as you work. Choose **All areas** to return to the platforms you had open. Changing the client, agency or platform selection and creating a guide returns the view to **All areas**.
+When you change a mark, the counts update immediately. If the check no longer matches, it stays visible while you finish editing it. The area totals count all marks in that area. CSV downloads and restores, comparisons, merges and client questions still use the full audit.
+
+Choose **All areas** and **All statuses** to return to the platforms you had open. Changing the client, agency or platform selection and creating a guide clears both filters.
 
 ## Combine two reviewers’ marks
 

@@ -760,6 +760,92 @@ test('review by area opens every platform and restores the previous layout acros
   assert.deepEqual(values(), Array(54).fill('Pending'));
 });
 
+test('status and area filters intersect, retain the full export and restore the original layout', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore, compare} = await restoreFixture(t, platforms);
+  const groups = [...get('#audit-platforms').children];
+  groups[0].open = true;
+  const choose = (selector, value) => {
+    get(selector).value = value;
+    get(selector).dispatchEvent(new window.Event('change'));
+  };
+  const visible = () => [...get('#audit-platforms').querySelectorAll('details:not([hidden]) .audit-check:not([hidden]) select')];
+  const blank = audit('csv', platforms);
+  const csv = blank.replace('Pending', 'Reviewed').replace('Pending', 'Follow up').replace('Pending', 'N/A');
+  window.confirm = () => true;
+  choose('#audit-status', 'open');
+  await restore(csv);
+  assert.equal(visible().length, 10);
+  assert.ok(visible().every(select => ['Pending', 'Follow up'].includes(select.value)));
+  for (const [mark, count] of [['Pending', 9], ['Reviewed', 1], ['Follow up', 1], ['N/A', 1]]) {
+    choose('#audit-status', mark);
+    assert.equal(visible().length, count);
+    assert.ok(visible().every(select => select.value === mark));
+  }
+  choose('#audit-area', 'Billing');
+  assert.ok(groups.every(group => group.hidden));
+  assert.match(get('#status-matches').textContent, /0 of 2 checks match.*All statuses/);
+  choose('#audit-status', 'Pending');
+  assert.deepEqual(visible(), [get('select[aria-label="Hosting — Billing status"]')]);
+  assert.ok(groups[0].hidden && groups[1].open);
+  assert.match(groups[1].querySelector('summary').textContent, /Unverified guidance/);
+  assert.match(get('#area-counts').textContent, /Pending: 1 .*Follow up: 1/);
+  await compare(blank);
+  assert.match(get('#comparison-summary').textContent, /3 of 12/);
+  assert.match(get('#follow-up-draft').value, /Google Analytics 4 — Who manages billing/);
+  assert.equal(await downloadAudit(window, get), csv);
+  choose('#audit-area', '');
+  assert.equal(visible().length, 9);
+  choose('#audit-status', '');
+  assert.equal(visible().length, 12);
+  assert.deepEqual(groups.map(group => group.open), [true, false]);
+  assert.equal(get('#status-matches').textContent, '');
+});
+
+test('a focused mark can change again before leaving the filtered checklist', async t => {
+  const platforms = loadPlatforms().filter(p => p.id === 'ga4');
+  const {window, get} = await restoreFixture(t, platforms);
+  const picker = get('#audit-status');
+  picker.value = 'open';
+  picker.dispatchEvent(new window.Event('change'));
+  const select = get('#audit-platforms select');
+  const label = select.closest('label');
+  select.focus();
+  for (const mark of ['Reviewed', 'Follow up', 'N/A']) {
+    select.value = mark;
+    select.dispatchEvent(new window.Event('change'));
+    assert.equal(window.document.activeElement, select);
+    assert.equal(label.hidden, false);
+    assert.equal(get('#status-matches').textContent.includes('will hide'), mark !== 'Follow up');
+  }
+  picker.focus();
+  assert.ok(label.hidden);
+  assert.equal(get('#status-matches').textContent, '5 of 6 checks match.');
+  assert.match(get('#audit-counts').textContent, /N\/A: 1/);
+});
+
+test('merging can reveal hidden platforms and a new guide clears both filters', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, merge} = await restoreFixture(t, platforms);
+  get('#audit-status').value = 'Follow up';
+  get('#audit-area').value = 'Ownership';
+  get('#audit-status').dispatchEvent(new window.Event('change'));
+  const group = get('#audit-platforms details');
+  assert.ok(group.hidden);
+  const csv = audit('csv', platforms).replace('Pending', 'Follow up').replace('Pending', 'Reviewed');
+  await merge(csv);
+  get('#fill-pending').click();
+  assert.ok(!group.hidden && group.open);
+  assert.equal(get('#status-matches').textContent, '1 of 2 checks match.');
+  assert.equal(await downloadAudit(window, get), csv);
+  get('[value=hosting]').click();
+  get('#builder').requestSubmit();
+  assert.equal(get('#audit-status').value, '');
+  assert.equal(get('#audit-area').value, '');
+  assert.equal(get('#status-matches').textContent, '');
+  assert.equal(get('#audit-platforms [hidden]'), null);
+});
+
 test('area totals follow edits and CSV restores while questions and comparisons include hidden checks', async t => {
   const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
   const {window, get, restore, compare} = await restoreFixture(t, platforms);

@@ -12,6 +12,9 @@
   const restoreStatus = document.getElementById('restore-status');
   const mergePreview = document.getElementById('merge-preview');
   const fillPending = document.getElementById('fill-pending');
+  const loadBase = document.getElementById('base-audit');
+  const applyMerge = document.getElementById('apply-merge');
+  const mergeChoices = document.getElementById('merge-choices');
   const auditArea = document.getElementById('audit-area');
   const auditPlatforms = document.getElementById('audit-platforms');
   let expandedPlatforms;
@@ -120,19 +123,51 @@
   function mergePlan() {
     const additions = [];
     const conflicts = [];
+    const {base, choices} = teammateAudit;
     const marks = auditRows.map((row, index) => {
       const incoming = teammateAudit.marks[index];
-      if (incoming === 'Pending' || incoming === row.status) return row.status;
+      // Without a shared original, only a pending check can take an incoming mark.
+      const original = base ? base.marks[index] : 'Pending';
+      const decision = mergeDecision(original, row.status, incoming);
+      if (decision === 'keep') return row.status;
       const warning = row.unverified ? ' (Unverified guidance)' : '';
       const check = `${row.platform}${warning} — ${row.area}`;
-      if (row.status === 'Pending') {
-        additions.push(`- ${check} → ${incoming}`);
+      if (decision === 'take') {
+        additions.push(`- ${check}${base ? ': ' + original : ''} → ${incoming}`);
         return incoming;
       }
-      conflicts.push(`- ${check} · Yours: ${row.status} · Teammate: ${incoming}`);
-      return row.status;
+      conflicts.push({index, check, original, current: row.status, incoming});
+      return choices.get(index) ?? row.status;
     });
     return {marks, additions, conflicts};
+  }
+
+  function showResolutions(conflicts, updates, summary) {
+    const {choices} = teammateAudit;
+    function updateCount() {
+      const remaining = conflicts.filter(({index}) => !choices.has(index)).length;
+      summary.textContent = `Uncontested updates: ${updates} · Disagreements left to resolve: ${remaining} of ${conflicts.length}`;
+      applyMerge.disabled = remaining > 0 || !(updates || conflicts.length);
+    }
+    updateCount();
+    for (const {index, check, original, current, incoming} of conflicts) {
+      const label = document.createElement('label');
+      label.className = 'audit-check';
+      const title = document.createElement('span');
+      title.textContent = `${check} · Original: ${original} · Yours: ${current} · Teammate: ${incoming}`;
+      const select = document.createElement('select');
+      select.add(new Option('Choose a mark', ''));
+      select.add(new Option(`Yours: ${current}`, current));
+      select.add(new Option(`Teammate: ${incoming}`, incoming));
+      select.value = choices.get(index) ?? '';
+      select.addEventListener('change', () => {
+        if (select.value) choices.set(index, select.value);
+        else choices.delete(index);
+        updateCount();
+      });
+      label.append(title, select);
+      mergeChoices.append(label);
+    }
   }
 
   function updateMergePreview() {
@@ -140,20 +175,31 @@
     const summary = document.getElementById('merge-summary');
     const details = document.getElementById('merge-details');
     mergePreview.hidden = !teammateAudit;
+    mergeChoices.replaceChildren();
+    const base = teammateAudit?.base;
+    fillPending.hidden = loadBase.hidden = !!base;
+    applyMerge.hidden = !base;
+    applyMerge.disabled = fillPending.disabled = true;
     if (!teammateAudit) {
       source.textContent = summary.textContent = details.value = '';
-      fillPending.disabled = true;
       return;
     }
     const {additions, conflicts} = mergePlan();
-    source.textContent = `Check that ${teammateAudit.name} belongs to ${currentSetup.client}. The CSV has no client name.`;
-    summary.textContent = `Pending checks to fill: ${additions.length} · Disagreements: ${conflicts.length}`;
     const sections = [];
     if (additions.length) sections.push(['Proposed updates across all areas', ...additions].join('\n'));
-    if (conflicts.length) sections.push(['Keep your marks until you edit them in the checklist', ...conflicts].join('\n'));
+    if (base) {
+      source.textContent = `Original: ${base.name} · Teammate: ${teammateAudit.name}. Confirm both files belong to ${currentSetup.client} and you started from this original. CSVs omit client names. Edits back to Pending count too.`;
+      showResolutions(conflicts, additions.length, summary);
+    } else {
+      source.textContent = `Check that ${teammateAudit.name} belongs to ${currentSetup.client}. The CSV has no client name.`;
+      summary.textContent = `Pending checks to fill: ${additions.length} · Disagreements: ${conflicts.length}`;
+      if (conflicts.length) sections.push(['Keep your marks until you edit them in the checklist',
+        ...conflicts.map(({check, current, incoming}) => `- ${check} · Yours: ${current} · Teammate: ${incoming}`)
+      ].join('\n'));
+      fillPending.disabled = !additions.length;
+    }
     details.value = sections.join('\n\n');
     details.hidden = !sections.length;
-    fillPending.disabled = !additions.length;
   }
 
   function closeMerge() {
@@ -171,13 +217,24 @@
   }
 
   fillPending.addEventListener('click', () => {
-    if (!teammateAudit) return;
+    if (!teammateAudit || teammateAudit.base) return;
     const {marks, additions} = mergePlan();
     if (!additions.length) return;
     applyMarks(marks);
     actionStatus.textContent = '';
     restoreStatus.textContent = `Filled pending checks: ${additions.length}. Download a new audit CSV to save your marks.`;
     document.getElementById('close-merge').focus();
+  });
+  applyMerge.addEventListener('click', () => {
+    if (!teammateAudit?.base) return;
+    const {marks, conflicts} = mergePlan();
+    if (conflicts.some(({index}) => !teammateAudit.choices.has(index))) return;
+    const changed = marks.filter((mark, index) => mark !== auditRows[index].status).length;
+    closeMerge();
+    applyMarks(marks);
+    actionStatus.textContent = '';
+    restoreStatus.textContent = `Merge complete. Checks changed: ${changed}. Download a new audit CSV to save your marks.`;
+    document.getElementById('download-audit').focus();
   });
   document.getElementById('close-merge').addEventListener('click', () => {
     closeMerge();
@@ -189,7 +246,7 @@
     restoreStatus.textContent = '';
   }
 
-  for (const [mode, inputId] of [['restore', 'audit-file'], ['compare', 'compare-file'], ['merge', 'merge-file']]) {
+  for (const [mode, inputId] of [['restore', 'audit-file'], ['compare', 'compare-file'], ['merge', 'merge-file'], ['base', 'base-file']]) {
     const input = document.getElementById(inputId);
     document.getElementById(`${mode}-audit`).addEventListener('click', () => input.click());
     input.addEventListener('change', () => readAudit(input, mode));
@@ -199,6 +256,8 @@
     const file = input.files[0];
     if (!file) return;
     input.value = '';
+    const teammate = mode === 'base' ? teammateAudit : undefined;
+    if (mode === 'base' && !teammate) return;
     invalidateRead();
     closeMerge();
     actionStatus.textContent = '';
@@ -234,9 +293,11 @@
         return;
       }
       const marks = rows.map(row => row.status);
-      if (mode === 'merge') {
-        teammateAudit = {name: file.name, marks};
+      if (mode === 'merge' || mode === 'base') {
+        const snapshot = {name: file.name, marks};
+        teammateAudit = teammate ? {...teammate, base: snapshot} : {...snapshot, choices: new Map()};
         updateMergePreview();
+        document.getElementById('merge-source').focus();
         return;
       }
       if (!window.confirm(`Replace all audit marks for ${currentSetup.client}? The CSV contains no client name. Check that it belongs to this client.\n\n${counts(marks)}`)) {
@@ -287,6 +348,7 @@
         select.value = row.status;
         select.addEventListener('change', () => {
           invalidateRead();
+          teammateAudit?.choices.delete(auditRows.indexOf(row));
           row.status = select.value;
           updateAudit();
           actionStatus.textContent = '';

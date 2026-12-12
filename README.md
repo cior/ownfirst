@@ -58,7 +58,18 @@ Download a fresh audit CSV to keep the combined marks. The CSV saves only the ma
 
 ## Merge edits to a shared review
 
-If two reviewers started from the same **partly completed** CSV, keep that original as `base.csv`. Check that all three files belong to the same client and cover the same platforms. The files contain no client names, so the CLI cannot verify that they share a starting point.
+If two reviewers started from the same **partly completed** CSV, keep that original as `base.csv`. Check that all three copies belong to the same client and cover the same platforms. The files contain no client names, so ownfirst cannot verify that they share a starting point.
+
+### In the offline builder
+
+1. Start with your own marks on screen. Choose **Preview teammate CSV** and select their edited copy.
+2. Choose **Load shared original** before filling any pending checks. Select the unchanged CSV you both started from. This lets the builder tell who changed each check, even if someone moved it back to **Pending**.
+3. Review the proposed updates across all areas. Where both of you edited a check differently, compare the original with both answers and choose yours or your teammate’s. Editing a disputed check in the checklist resets that choice.
+4. Choose **Apply merged marks** once every disagreement has an answer. Then **Download audit CSV** to save the result. **Close preview** discards the proposed changes and your choices.
+
+For example, if you left billing at **Follow up** and your teammate changed it to **Reviewed**, the preview proposes **Reviewed**. If you changed it to **N/A**, you’ll need to choose between **N/A** and **Reviewed**. No changes take effect until you apply them.
+
+### From the command line
 
 Preview the changes to your copy first. Then repeat with `--out` to create a new CSV you can restore in the offline builder.
 
@@ -67,7 +78,7 @@ node dist/cli.js merge --base base.csv --current mine.csv --teammate theirs.csv
 node dist/cli.js merge --base base.csv --current mine.csv --teammate theirs.csv --out combined.csv
 ```
 
-For example, if billing started at **Follow up**, you left it alone and your teammate changed it to **Reviewed**, the combined CSV uses **Reviewed**. Your own independent edits also carry over. Matching edits count once. A change back to **Pending** counts as an edit, so use the original shared CSV as the base.
+Your own independent edits also carry over. Matching edits count once. A change back to **Pending** counts as an edit, so use the original shared CSV as the base.
 
 If you both changed the same check differently, the command lists each conflict with all three marks, writes nothing and exits with code 1. Agree on a mark, update both working copies to match and run the command again. Leave the base unchanged.
 

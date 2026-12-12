@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareAuditRows } from './compare.js';
+import { mergeDecision } from './merge.js';
 import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, html } from './core.js';
 
 const assets = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
@@ -32,14 +33,18 @@ export function buildUi(platforms: Platform[]): string {
 <input type="file" id="merge-file" accept=".csv,text/csv" aria-label="Teammate audit CSV" hidden>
 </div>
 <p class="audit-note" id="compare-help">Compare an earlier CSV for this client, even if the platform list changed. Only shared platforms count toward changed checks. Your marks stay unchanged.</p>
-<p class="audit-note" id="merge-help">Working together? Preview a teammate’s marks for the same platforms. You can fill pending checks across all areas and review disagreements separately.</p>
+<p class="audit-note" id="merge-help">Preview a teammate’s CSV for the same platforms. Fill pending checks, or load the original CSV you both started from to review edits together.</p>
 <p id="restore-status" role="status"></p>
 <div id="merge-preview" hidden>
-<p class="audit-note" id="merge-source"></p>
+<p class="audit-note" id="merge-source" tabindex="-1"></p>
 <p class="audit-note" id="merge-summary" role="status"></p>
 <textarea id="merge-details" readonly aria-label="Proposed updates and disagreements"></textarea>
+<div id="merge-choices"></div>
 <div class="actions">
 <button type="button" class="secondary" id="fill-pending" aria-describedby="merge-source merge-summary" disabled>Fill pending checks</button>
+<button type="button" class="secondary" id="base-audit" aria-describedby="merge-help">Load shared original</button>
+<input type="file" id="base-file" accept=".csv,text/csv" aria-label="Original shared audit CSV" hidden>
+<button type="button" class="secondary" id="apply-merge" aria-describedby="merge-source merge-summary" hidden disabled>Apply merged marks</button>
 <button type="button" class="text-button" id="close-merge">Close preview</button>
 </div>
 </div>
@@ -73,5 +78,6 @@ export function buildUi(platforms: Platform[]): string {
 <script>const DATA = ${payload}; const auditItems = DATA.auditItems; const safeText = ${safeText.toString()}; const markdownEscape = ${markdownEscape.toString()}; const platformAudit = ${platformAudit.toString()}; const csvCell = ${csvCell.toString()}; const auditCsv = ${auditCsv.toString()};
 const statuses = ${JSON.stringify(statuses)}; const readCsv = ${readCsv.toString()}; const readAuditCsv = ${readAuditCsv.toString()};
 const compareAuditRows = ${compareAuditRows.toString()};
+const mergeDecision = ${mergeDecision.toString()};
 const guide = ${guide.toString()}; const clientMessage = ${clientMessage.toString()}; const html = ${html.toString()};\n${js}</script></body></html>`;
 }

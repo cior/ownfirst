@@ -399,9 +399,9 @@ async function restoreFixture(t, platforms) {
       finished = new Promise(resolve => this.addEventListener('loadend', resolve));
     }
   };
-  function chooseFile(file, text) {
+  function chooseFile(file, text, name = 'review.csv') {
     finished = undefined;
-    const csv = new window.File([text], 'review.csv', {type: 'text/csv'});
+    const csv = new window.File([text], name, {type: 'text/csv'});
     Object.defineProperty(file, 'files', {value: [csv], configurable: true});
     file.dispatchEvent(new window.Event('change', {bubbles: true}));
     return finished;
@@ -410,8 +410,144 @@ async function restoreFixture(t, platforms) {
   const restore = text => chooseFile(get('#audit-file'), text);
   const compare = text => chooseFile(get('#compare-file'), text);
   const merge = text => chooseFile(get('#merge-file'), text);
-  return {window, get, restore, compare, merge, values};
+  const base = text => chooseFile(get('#base-file'), text, 'original.csv');
+  return {window, get, restore, compare, merge, base, values};
 }
+
+test('shared original stages independent edits and requires a choice for every conflict across areas', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore, compare, merge, base, values} = await restoreFixture(t, platforms);
+  const blank = audit('csv', platforms);
+  function csv(marks, sort = false) {
+    let i = 0;
+    const text = blank.replaceAll('"Pending"', () => `"${marks[i++] ?? 'Pending'}"`);
+    if (!sort) return text;
+    const [header, ...rows] = text.trimEnd().split('\r\n');
+    return [header, ...rows.reverse()].join('\n');
+  }
+  const original = ['Follow up', 'Reviewed', 'N/A', 'Pending', 'Pending', 'Pending', 'Reviewed'];
+  const mine = ['Follow up', 'Reviewed', 'Pending', 'N/A', 'Reviewed', 'Pending', 'N/A'];
+  const theirs = ['Reviewed', 'Pending', 'N/A', 'N/A', 'Follow up', 'Pending', 'Follow up'];
+  window.confirm = () => true;
+  await restore(csv(mine));
+  await compare(csv(mine));
+  get('#audit-area').value = 'Billing';
+  get('#audit-area').dispatchEvent(new window.Event('change'));
+  await merge(csv(theirs, true));
+  let opened = false;
+  get('#base-file').click = () => { opened = true; };
+  get('#base-audit').click();
+  assert.ok(opened);
+  await base(csv(original, true));
+  assert.match(get('#merge-source').textContent, /original\.csv.*review\.csv.*Demo Bakery/);
+  assert.match(get('#merge-summary').textContent, /updates: 2 .*resolve: 2 of 2/);
+  assert.match(get('#merge-details').value, /Ownership: Follow up → Reviewed/);
+  assert.match(get('#merge-details').value, /Billing: Reviewed → Pending/);
+  assert.match(get('#merge-choices').textContent, /Hosting \(Unverified guidance\) — Ownership · Original: Reviewed/);
+  assert.ok(get('#fill-pending').hidden && get('#fill-pending').disabled);
+  const apply = get('#apply-merge');
+  assert.ok(!apply.hidden && apply.disabled);
+  const [first, second] = window.document.querySelectorAll('#merge-choices select');
+  function choose(select, mark) {
+    select.value = mark;
+    select.dispatchEvent(new window.Event('change'));
+  }
+  choose(first, 'Reviewed');
+  assert.match(get('#merge-summary').textContent, /resolve: 1 of 2/);
+  apply.click();
+  assert.equal(await downloadAudit(window, get), csv(mine));
+  choose(second, 'Follow up');
+  assert.equal(apply.disabled, false);
+  choose(first, '');
+  assert.ok(apply.disabled);
+  choose(first, 'Reviewed');
+  apply.click();
+  const expected = ['Reviewed', 'Pending', 'Pending', 'N/A', 'Reviewed', 'Pending', 'Follow up'];
+  assert.deepEqual(values(), [...expected, ...Array(5).fill('Pending')]);
+  assert.equal(await downloadAudit(window, get), csv(expected));
+  assert.match(get('#area-counts').textContent, /Billing · Pending: 2/);
+  assert.match(get('#follow-up-draft').value, /Hosting — Who on your team/);
+  assert.match(get('#comparison-summary').textContent, /3 of 12/);
+  assert.match(get('#restore-status').textContent, /Checks changed: 3/);
+  assert.ok(get('#merge-preview').hidden);
+  assert.equal(get('#merge-choices').childElementCount, 0);
+});
+
+test('a shared original allows uncontested edits back to Pending without reviving a locally reopened check', async t => {
+  const platforms = loadPlatforms().filter(p => p.id === 'ga4');
+  const {window, get, restore, merge, base} = await restoreFixture(t, platforms);
+  const blank = audit('csv', platforms);
+  const original = blank.replaceAll('Pending', 'Reviewed');
+  const mine = original.replace('Reviewed', 'Pending');
+  const theirs = original.replace(/("Evidence",.*)"Reviewed"/, '$1"Pending"');
+  window.confirm = () => true;
+  await restore(mine);
+  await merge(theirs);
+  assert.equal(get('#fill-pending').disabled, false);
+  await base(original);
+  assert.equal(get('#merge-choices').childElementCount, 0);
+  assert.match(get('#merge-details').value, /Evidence: Reviewed → Pending/);
+  assert.equal(await downloadAudit(window, get), mine);
+  get('#apply-merge').click();
+  assert.equal(await downloadAudit(window, get), theirs.replace('Reviewed', 'Pending'));
+});
+
+test('editing a disputed check resets its choice and dismissing a merge discards staged decisions', async t => {
+  const platforms = loadPlatforms().filter(p => p.id === 'ga4');
+  const {window, get, restore, merge, base} = await restoreFixture(t, platforms);
+  const blank = audit('csv', platforms);
+  const mine = blank.replaceAll('Pending', 'Reviewed');
+  const theirs = blank.replaceAll('Pending', 'Follow up');
+  window.confirm = () => true;
+  await restore(mine);
+  await merge(theirs);
+  await base(blank);
+  for (const select of window.document.querySelectorAll('#merge-choices select')) {
+    select.value = 'Follow up';
+    select.dispatchEvent(new window.Event('change'));
+  }
+  assert.equal(get('#apply-merge').disabled, false);
+  const edit = get('#audit-platforms select');
+  edit.value = 'N/A';
+  edit.dispatchEvent(new window.Event('change'));
+  assert.ok(get('#apply-merge').disabled);
+  assert.equal(get('#merge-choices select').value, '');
+  assert.match(get('#merge-summary').textContent, /resolve: 1 of 6/);
+  get('#close-merge').click();
+  await merge(theirs);
+  await base(blank);
+  assert.match(get('#merge-summary').textContent, /resolve: 6 of 6/);
+  get('#close-merge').click();
+  assert.equal(await downloadAudit(window, get), mine.replace('Reviewed', 'N/A'));
+});
+
+test('invalid or stale originals cannot apply a teammate preview, including during another file read', async t => {
+  const platforms = loadPlatforms().filter(p => p.id === 'hosting');
+  const {window, get, merge, base, values} = await restoreFixture(t, platforms);
+  const blank = audit('csv', platforms);
+  const theirs = blank.replace('Pending', 'Reviewed');
+  for (const bad of [blank.replace('Unverified guidance', ''), audit('csv', loadPlatforms()), 'x'.repeat(131073)]) {
+    await merge(theirs);
+    await base(bad);
+    assert.match(get('#restore-status').textContent, /No marks changed|128 KB/);
+    assert.ok(get('#merge-preview').hidden && get('#apply-merge').disabled);
+    assert.deepEqual(values(), Array(6).fill('Pending'));
+  }
+  await merge(theirs);
+  const reading = base(blank);
+  const edit = get('#audit-platforms select');
+  edit.value = 'N/A';
+  edit.dispatchEvent(new window.Event('change'));
+  await reading;
+  assert.ok(get('#merge-preview').hidden);
+  await merge(theirs);
+  await Promise.all([base(blank), merge(blank)]);
+  assert.ok(get('#apply-merge').hidden);
+  assert.equal(get('#base-audit').hidden, false);
+  await base(blank);
+  assert.ok(get('#apply-merge').disabled);
+  assert.equal(values()[0], 'N/A');
+});
 
 test('teammate preview handles every pair of marks and fills only pending checks across all areas', async t => {
   const platforms = loadPlatforms().filter(p => ['ga4', 'gtm', 'hosting'].includes(p.id));

@@ -7,7 +7,8 @@
 #comparison,#follow-up,#merge-preview{margin-bottom:12px;background:#f4f7f0;border-radius:8px;padding:12px}
 #merge-source{margin:0;overflow-wrap:anywhere}
 #merge-details{height:180px;margin-bottom:8px}
-#fill-pending:disabled{opacity:.6;cursor:default}
+#merge-preview button:disabled{opacity:.6;cursor:default}
+#merge-choices select{max-width:100%}
 #follow-up-draft{height:210px}
 #comparison-summary{margin:0;overflow-wrap:anywhere}
 #changes{height:165px}

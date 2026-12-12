@@ -1,6 +1,13 @@
 import { type AuditRow, auditCsv } from './core.js';
 import { platformLabel, readAuditFile } from './snapshot.js';
 
+type Mark = AuditRow['status'];
+
+export function mergeDecision(original: Mark, current: Mark, incoming: Mark) {
+  if (incoming === original || incoming === current) return 'keep';
+  return current === original ? 'take' : 'conflict';
+}
+
 export function mergeAudits(baseFile: string, currentFile: string, teammateFile: string, template: AuditRow[]) {
   const base = readAuditFile(baseFile, 'base', template);
   // Strict validation returns both copies in base order, even after spreadsheet sorting.
@@ -11,9 +18,10 @@ export function mergeAudits(baseFile: string, currentFile: string, teammateFile:
   for (const [index, row] of current.entries()) {
     const original = base[index]!.status;
     const incoming = teammate[index]!.status;
-    if (incoming === original || incoming === row.status) continue;
+    const decision = mergeDecision(original, row.status, incoming);
+    if (decision === 'keep') continue;
     const label = `${platformLabel(row)} — ${row.area}`;
-    if (row.status !== original) {
+    if (decision === 'conflict') {
       conflicts.push(`- ${label}: base ${original}, current ${row.status}, teammate ${incoming}`);
       continue;
     }

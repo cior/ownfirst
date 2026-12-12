@@ -77,6 +77,92 @@ function comparisonFiles(t) {
   return {earlier, current, compare};
 }
 
+function mergeFiles(t) {
+  const {earlier: base, current} = comparisonFiles(t);
+  const teammate = path.join(path.dirname(base), 'sample-teammate.csv');
+  const output = path.join(path.dirname(base), 'sample-merged.csv');
+  const merge = (...args) => run('merge', '--base', base, '--current', current, '--teammate', teammate, ...args);
+  const blank = audit('csv', loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
+  const marked = (...marks) => {
+    let index = 0;
+    return blank.replace(/"Pending"/g, () => `"${marks[index++] ?? 'Pending'}"`);
+  };
+  return {base, current, teammate, output, merge, marked};
+}
+
+test('merge previews only incoming changes and writes a restorable CSV in template order', t => {
+  const {base, current, teammate, output, merge, marked} = mergeFiles(t);
+  const original = marked('Reviewed', 'Follow up', 'Pending', 'N/A', 'Reviewed', 'Pending', 'Reviewed');
+  const mine = marked('Reviewed', 'N/A', 'Reviewed', 'N/A', 'Reviewed', 'Pending', 'Reviewed');
+  const theirs = marked('Follow up', 'Follow up', 'Reviewed', 'N/A', 'Reviewed', 'Pending', 'Pending');
+  const [header, ...rows] = theirs.trimEnd().split('\r\n');
+  const sorted = '\uFEFF' + [header, ...rows.reverse()].join('\n');
+  fs.writeFileSync(base, original);
+  fs.writeFileSync(current, mine);
+  fs.writeFileSync(teammate, sorted);
+  const preview = merge();
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Preview only/);
+  assert.match(preview.stdout, /Changes to your copy: 2/);
+  assert.match(preview.stdout, /Google Analytics 4 — Ownership: Reviewed → Follow up/);
+  assert.match(preview.stdout, /Hosting \(Unverified guidance\) — Ownership: Reviewed → Pending/);
+  assert.doesNotMatch(preview.stdout, /Billing|Access|sample-/);
+  assert.equal(fs.existsSync(output), false);
+  const saved = merge('--out', output);
+  assert.equal(saved.status, 0, saved.stderr);
+  assert.equal(fs.readFileSync(output, 'utf8'), marked('Follow up', 'N/A', 'Reviewed', 'N/A', 'Reviewed'));
+  assert.equal(run('status', '--current', output).status, 0);
+  assert.equal(fs.readFileSync(base, 'utf8'), original);
+  assert.equal(fs.readFileSync(current, 'utf8'), mine);
+  assert.equal(fs.readFileSync(teammate, 'utf8'), sorted);
+});
+
+test('merge reports every disagreement and withholds even uncontested edits until resolved', t => {
+  const {base, current, teammate, output, merge, marked} = mergeFiles(t);
+  fs.writeFileSync(base, marked('Follow up', 'Reviewed'));
+  fs.writeFileSync(current, marked('Reviewed', 'Reviewed', 'N/A'));
+  fs.writeFileSync(teammate, marked('Pending', 'Follow up', 'Follow up'));
+  const result = merge('--out', output);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /Ownership: base Follow up, current Reviewed, teammate Pending/);
+  assert.match(result.stdout, /Access: base Pending, current N\/A, teammate Follow up/);
+  assert.doesNotMatch(result.stdout, /Billing|sample-|Client controls/);
+  assert.equal(fs.existsSync(output), false);
+  fs.writeFileSync(current, marked('Pending', 'Reviewed', 'Follow up'));
+  assert.equal(merge('--out', output).status, 0);
+  assert.equal(fs.readFileSync(output, 'utf8'), marked('Pending', 'Follow up', 'Follow up'));
+});
+
+test('merge rejects invalid copies, different platform sets and overwrites without disclosing file details', t => {
+  const {base, current, teammate, output, merge, marked} = mergeFiles(t);
+  const rejects = result => {
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /sample-|DemoCell/);
+    assert.equal(fs.existsSync(output), false);
+  };
+  const save = () => merge('--out', output);
+  const ga4 = audit('csv', loadPlatforms().filter(p => p.id === 'ga4'));
+  fs.writeFileSync(base, marked());
+  fs.writeFileSync(current, marked());
+  rejects(save());
+  for (const bad of [ga4, marked().replace('Unverified guidance', ''), marked('DemoCell')]) {
+    fs.writeFileSync(teammate, bad);
+    rejects(save());
+  }
+  fs.writeFileSync(teammate, marked('Reviewed'));
+  fs.writeFileSync(current, ga4);
+  rejects(save());
+  fs.writeFileSync(current, marked());
+  fs.writeFileSync(base, ga4);
+  rejects(save());
+  fs.writeFileSync(base, marked());
+  rejects(merge('--out', current));
+  assert.equal(fs.readFileSync(current, 'utf8'), marked());
+  rejects(merge('--format', 'json'));
+  rejects(run('merge', '--current', current, '--teammate', teammate));
+});
+
 test('CLI status lists open areas by platform and counts all marks after spreadsheet sorting', t => {
   const {current} = comparisonFiles(t);
   const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));

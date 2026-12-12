@@ -56,6 +56,23 @@ Choose **Fill pending checks** to bring in your teammate’s **Reviewed**, **Fol
 
 Download a fresh audit CSV to keep the combined marks. The CSV saves only the marks in your checklist. Close the preview when you’re done reviewing the differences.
 
+## Merge edits to a shared review
+
+If two reviewers started from the same **partly completed** CSV, keep that original as `base.csv`. Check that all three files belong to the same client and cover the same platforms. The files contain no client names, so the CLI cannot verify that they share a starting point.
+
+Preview the changes to your copy first. Then repeat with `--out` to create a new CSV you can restore in the offline builder.
+
+```sh
+node dist/cli.js merge --base base.csv --current mine.csv --teammate theirs.csv
+node dist/cli.js merge --base base.csv --current mine.csv --teammate theirs.csv --out combined.csv
+```
+
+For example, if billing started at **Follow up**, you left it alone and your teammate changed it to **Reviewed**, the combined CSV uses **Reviewed**. Your own independent edits also carry over. Matching edits count once. A change back to **Pending** counts as an edit, so use the original shared CSV as the base.
+
+If you both changed the same check differently, the command lists each conflict with all three marks, writes nothing and exits with code 1. Agree on a mark, update both working copies to match and run the command again. Leave the base unchanged.
+
+Successful previews and saves exit with code 0. Invalid inputs, mismatched platform lists and attempts to overwrite a file exit with code 2. The same 128 KB limit and spreadsheet rules apply to each input.
+
 ## Ask the client about open questions
 
 Mark a check **Follow up**, then open **Client follow-up questions** above the platform list. If you flag billing for both Analytics and Tag Manager, the draft asks once for both platforms.

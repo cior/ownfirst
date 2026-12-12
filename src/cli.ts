@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { loadPlatforms,platformAudit,guide,audit,html,checkLinks,clientMessage } from './core.js';
 import { auditStatus } from './status.js';
 import { compareAudits } from './compare.js';
+import { mergeAudits } from './merge.js';
 import { buildUi } from './ui.js';
 const help=`ownfirst list
 ownfirst generate --platforms ga4,gtm --client NAME --agency NAME --format md|html --out FILE
@@ -11,6 +12,7 @@ ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--format md|json] [--fail-on-open]
 ownfirst compare --earlier FILE --current FILE [--format md|json]
+ownfirst merge --base FILE --current FILE --teammate FILE [--out FILE]
 ownfirst validate [--check-links]
 
 Offline by default. Guidance is a starting point; confirm platform permissions for the actual work.`;
@@ -36,6 +38,7 @@ async function main(args:string[]):Promise<number>{
    audit: ['--format', '--platforms'],
    status: ['--current', '--format', '--fail-on-open'],
    compare: ['--earlier', '--current', '--format'],
+   merge: ['--base', '--current', '--teammate', '--out'],
    validate: ['--check-links']
  };
  if (!Object.hasOwn(allowed, command)) throw new Error(`Unknown command: ${command}`);
@@ -67,6 +70,25 @@ async function main(args:string[]):Promise<number>{
    const format = flags['--format'] ?? 'md';
    if (format !== 'md' && format !== 'json') throw new Error('compare format must be md or json');
    process.stdout.write(compareAudits(requireString('--earlier'), requireString('--current'), ps.flatMap(platformAudit), format));
+   return 0;
+ }
+ if (command === 'merge') {
+   const report = mergeAudits(requireString('--base'), requireString('--current'),
+     requireString('--teammate'), ps.flatMap(platformAudit));
+   const output = '--out' in flags ? requireString('--out') : undefined;
+   if (report.conflicts.length) {
+     console.log(['Conflicting edits. No CSV written.', ...report.conflicts].join('\n'));
+     return 1;
+   }
+   if (output) {
+     try {
+       fs.writeFileSync(output, report.csv, {encoding: 'utf8', flag: 'wx', mode: 0o600});
+     } catch {
+       throw new Error('Cannot write merged CSV. Choose a new file in a writable directory.');
+     }
+   }
+   console.log([output ? 'Wrote merged CSV.' : 'Preview only. Use --out to save a new CSV.',
+     `Changes to your copy: ${report.changes.length}`, ...report.changes].join('\n'));
    return 0;
  }
  if (command === 'audit') {

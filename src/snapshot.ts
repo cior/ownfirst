@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { type AuditRow, markdownEscape, readAuditCsv } from './core.js';
 
-export function readAuditFile(file: string, label: string, template: AuditRow[]) {
+export function readAuditFile(file: string, label: string, template: AuditRow[], inferPlatforms = true) {
   let text: string;
   try {
     const stat = fs.statSync(file);
@@ -11,8 +11,9 @@ export function readAuditFile(file: string, label: string, template: AuditRow[])
     throw new Error(`Choose a readable ${label} CSV file of 128 KB or less.`);
   }
   try {
-    return readAuditCsv(text, template, true);
+    return readAuditCsv(text, template, inferPlatforms);
   } catch {
+    if (!inferPlatforms) throw new Error(`Invalid ${label} audit. Match every check and platform in the base CSV with only status edits.`);
     throw new Error(`Invalid ${label} audit. Use a complete ownfirst platform CSV with only status edits.`);
   }
 }

@@ -13,8 +13,24 @@ export function readAuditFile(file: string, label: string, template: AuditRow[],
   try {
     return readAuditCsv(text, template, inferPlatforms);
   } catch {
-    if (!inferPlatforms) throw new Error(`Invalid ${label} audit. Match every check and platform in the base CSV with only status edits.`);
+    if (!inferPlatforms) throw new Error(`Invalid ${label} audit. Include exactly the expected platforms and all their checks with only status edits.`);
     throw new Error(`Invalid ${label} audit. Use a complete ownfirst platform CSV with only status edits.`);
+  }
+}
+
+export function selectAuditRows(rows: AuditRow[], names: string[]): AuditRow[] {
+  return names.flatMap(name => {
+    const selected = rows.filter(row => row.platform === name);
+    if (!selected.length) throw new Error(`Platform missing from the audit: ${name}`);
+    return selected;
+  });
+}
+
+export function writeAuditFile(file: string, csv: string) {
+  try {
+    fs.writeFileSync(file, csv, {encoding: 'utf8', flag: 'wx', mode: 0o600});
+  } catch {
+    throw new Error('Cannot write audit CSV. Choose a new file in a writable directory.');
   }
 }
 

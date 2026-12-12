@@ -92,6 +92,25 @@ If you both changed the same check differently, the command lists each conflict 
 
 Successful previews and saves exit with code 0. Invalid inputs, mismatched platform lists and attempts to overwrite a file exit with code 2. The same 128 KB limit and spreadsheet rules apply to each input.
 
+### Share only selected platforms with a reviewer
+
+If a teammate only needs Analytics and Tag Manager, keep the full original as `base.csv` and make a separate full copy for your edits as `mine.csv`. Use `list` to look up platform IDs. Extract the assignment from the original.
+
+```sh
+node dist/cli.js extract --current base.csv --platforms ga4,gtm --out assigned.csv
+```
+
+Check the file before sharing it. It contains all six checks for each selected platform in the order requested, including existing marks and warnings. Your teammate can resume this CSV in the offline builder, edit the marks and return a fresh download as `theirs.csv`.
+
+Use the same platform IDs to preview their edits and save a full audit.
+
+```sh
+node dist/cli.js merge --base base.csv --current mine.csv --teammate theirs.csv --platforms ga4,gtm
+node dist/cli.js merge --base base.csv --current mine.csv --teammate theirs.csv --platforms ga4,gtm --out combined.csv
+```
+
+The returned file must include exactly the assigned platforms. The original and your copy must still cover the same full set. Edits to other platforms in your copy carry over unchanged. Conflicts block the save as usual. Omitting `--platforms` still requires all three files to cover the same platforms.
+
 ## Ask the client about open questions
 
 Mark a check **Follow up**, then open **Client follow-up questions** above the platform list. If you flag billing for both Analytics and Tag Manager, the draft asks once for both platforms.

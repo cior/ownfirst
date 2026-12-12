@@ -24,7 +24,10 @@
   const undo = document.getElementById('undo-audit');
   const redo = document.getElementById('redo-audit');
   const historyStatus = document.getElementById('history-status');
+  const reportPlatforms = document.getElementById('report-platforms');
   const reportArea = document.getElementById('report-area');
+  const copyReport = document.getElementById('copy-report');
+  const downloadReport = document.getElementById('download-report');
   const reportText = document.getElementById('report-text');
   const recheck = document.getElementById('recheck');
   const recheckPlatforms = document.getElementById('recheck-platforms');
@@ -114,13 +117,18 @@
   }
 
   function updateReport() {
-    reportText.value = statusReport(auditRows, 'md', reportArea.value).text;
+    const rows = selectedRows(reportPlatforms);
+    reportText.hidden = copyReport.disabled = downloadReport.disabled = !rows.length;
+    document.getElementById('report-status').textContent = rows.length ? '' : 'Select a platform to share a report.';
+    reportText.value = rows.length ? statusReport(rows, 'md', reportArea.value, rows.length < auditRows.length).text : '';
   }
 
-  reportArea.addEventListener('change', () => {
-    actionStatus.textContent = '';
-    updateReport();
-  });
+  for (const picker of [reportPlatforms, reportArea]) {
+    picker.addEventListener('change', () => {
+      actionStatus.textContent = '';
+      updateReport();
+    });
+  }
 
   function updateAudit() {
     updateSaveStatus();
@@ -613,6 +621,7 @@
     updateHistory();
     auditPlatforms.replaceChildren();
     document.getElementById('report').open = false;
+    reportPlatforms.replaceChildren();
     reportArea.value = '';
     followUp.open = false;
     questionPlatforms.replaceChildren();
@@ -622,6 +631,7 @@
     recheckArea.value = '';
     recheckNA.checked = false;
     document.getElementById('recheck-selection').hidden = platforms.length < 2;
+    document.getElementById('report-selection').hidden = platforms.length < 2;
     document.getElementById('question-selection').hidden = platforms.length < 2;
     assignment.hidden = platforms.length < 2;
     assignment.open = false;
@@ -632,7 +642,7 @@
     auditRows = [];
     earlierAudit = undefined;
     for (const platform of platforms) {
-      for (const [container, field] of [[questionPlatforms, 'question'], [recheckPlatforms, 'recheck']]) {
+      for (const [container, field] of [[questionPlatforms, 'question'], [recheckPlatforms, 'recheck'], [reportPlatforms, 'report']]) {
         const option = platformOption(platform, field);
         option.querySelector('input').checked = true;
         container.append(option);
@@ -770,9 +780,10 @@
     }
   }
   document.getElementById('copy-message').addEventListener('click', () => copy(messageField));
-  document.getElementById('copy-report').addEventListener('click', () => copy(reportText));
-  document.getElementById('download-report').addEventListener('click', () => {
-    const suffix = reportArea.value ? '-' + reportArea.value.toLowerCase() : '';
+  copyReport.addEventListener('click', () => copy(reportText));
+  downloadReport.addEventListener('click', () => {
+    const partial = reportPlatforms.querySelector('input:not(:checked)');
+    const suffix = (partial ? '-selected' : '') + (reportArea.value ? '-' + reportArea.value.toLowerCase() : '');
     download(reportText.value, 'text/markdown;charset=utf-8', `ownfirst-status${suffix}.md`);
   });
   copyQuestions.addEventListener('click', () => copy(followUpDraft));

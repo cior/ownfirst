@@ -237,7 +237,9 @@ Open **Share audit status** below the audit totals. For a finance meeting, choos
 > - Google Analytics 4 — Reviewed
 > - Hosting (Unverified guidance) — Follow up
 
-Choose **All areas** for a full breakdown of open topics and totals by platform. The preview updates when you edit or undo marks. It includes every platform even when checklist filters hide some checks. Both names and CSV filenames stay out of the report.
+If the recipient handles only Analytics, clear the other platforms under **Include in this report**. The preview shows **Selected platforms only** and counts just the checks you chose. Clear every platform to disable copying and downloading. A new guide with different names or platforms starts with all platforms selected again.
+
+Choose **All areas** for a breakdown of open topics and totals by selected platform. The preview updates when you edit or undo marks. Checklist filters don’t affect it. Both names and CSV filenames stay out of the report. Selecting platforms here leaves your full audit CSV and follow-up drafts unchanged.
 
 Choose **Copy report** or **Download report (.md)** to share the Markdown. To resume your work later, save a separate copy with **Download audit CSV**. Sharing a report leaves unsaved marks in the page.
 
@@ -249,6 +251,7 @@ Run `status` on a downloaded platform CSV to prepare for a review meeting. The M
 node dist/cli.js status --current march.csv
 node dist/cli.js status --current march.csv --format json --fail-on-open
 node dist/cli.js status --current march.csv --area billing --fail-on-open
+node dist/cli.js status --current march.csv --platforms ga4,gtm --area billing --fail-on-open
 ```
 
 Here’s an example with two open Analytics checks.
@@ -261,7 +264,9 @@ Here’s an example with two open Analytics checks.
 
 JSON includes the open count, totals for all four marks and a breakdown by platform. Both formats omit the filename and leave the CSV unchanged. A count of zero open checks describes the saved marks only. It cannot confirm live account access.
 
-Use `--area` with `ownership`, `billing`, `access`, `security`, `offboarding` or `evidence` to report on one topic. The command validates the entire file first. The totals and `--fail-on-open` then cover only the selected area. JSON includes an `area` field when you specify one.
+Use `--area` with `ownership`, `billing`, `access`, `security`, `offboarding` or `evidence` to report on one topic. JSON includes an `area` field when you specify one.
+
+Use `--platforms` alone or with `--area` to list platforms in the order requested. Use `list` to look up IDs. The command validates the entire file first and rejects missing or repeated platforms. Totals and `--fail-on-open` cover only the selected checks. When the report omits platforms, Markdown says **Selected platforms only** and JSON includes `"selectedPlatformsOnly": true`.
 
 By default a valid report exits with code 0. Add `--fail-on-open` to print the same report and exit with code 1 if any check is **Pending** or **Follow up**. An unreadable or invalid CSV exits with code 2 and prints no report. The same 128 KB limit and complete platform requirements apply as for `compare`.
 

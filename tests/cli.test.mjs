@@ -1680,12 +1680,14 @@ test('offline restore matches sorted spreadsheet rows to all platforms and re-ex
   assert.equal(await downloadAudit(window, get), original);
 });
 
-async function downloadAudit(window, get, button = '#download-audit') {
+async function downloadAudit(window, get, button = '#download-audit', expectedFilename) {
   let blob;
+  let filename;
   window.URL.createObjectURL = value => { blob = value; return 'blob:example'; };
   window.URL.revokeObjectURL = () => {};
-  window.HTMLAnchorElement.prototype.click = () => {};
+  window.HTMLAnchorElement.prototype.click = function () { filename = this.download; };
   get(button).click();
+  if (expectedFilename) assert.equal(filename, expectedFilename);
   const reader = new window.FileReader();
   const exported = new Promise((resolve, reject) => {
     reader.onload = () => resolve(reader.result);
@@ -2128,4 +2130,78 @@ test('offline report matches CLI, includes hidden edits and keeps the CSV unsave
   assert.equal(get('#report').open, false);
   assert.match(report.value, /5 of 6 checks open/);
   assert.doesNotMatch(report.value, /Hosting/);
+});
+
+test('status scopes open checks to requested platforms and validates the entire CSV first', t => {
+  const {current, marked} = mergeFiles(t);
+  const csv = marked('Pending', 'Reviewed', 'Pending', 'Pending', 'Pending', 'Pending', 'Reviewed', 'Follow up');
+  fs.writeFileSync(current, csv);
+  const report = (ids, ...args) => run('status', '--current', current, '--platforms', ids, '--fail-on-open', ...args);
+  const billing = report('ga4', '--area', 'billing', '--format', 'json');
+  assert.equal(billing.status, 0, billing.stderr);
+  assert.deepEqual(JSON.parse(billing.stdout), {
+    version: 1, area: 'Billing', selectedPlatformsOnly: true, open: 0,
+    totals: {followUp: 0, pending: 0, reviewed: 1, notApplicable: 0},
+    platforms: [{platform: 'Google Analytics 4', unverified: false, followUp: [], pending: [], reviewed: 1, notApplicable: 0}]
+  });
+  const hosting = report('hosting');
+  assert.equal(hosting.status, 1, hosting.stderr);
+  assert.match(hosting.stdout, /Selected platforms only\.\n\n5 of 6 checks open\./);
+  assert.match(hosting.stdout, /Hosting \(Unverified guidance\)\n\n- Follow up: Billing/);
+  assert.doesNotMatch(hosting.stdout, /Analytics/);
+  const all = report('hosting,ga4', '--area', 'billing');
+  assert.equal(all.status, 1, all.stderr);
+  assert.match(all.stdout, /1 of 2 checks open\.[\s\S]*Hosting .* — Follow up\n- Google Analytics 4 — Reviewed/);
+  assert.doesNotMatch(all.stdout, /Selected platforms only/);
+  for (const ids of ['ga4,gtm', 'ga4,ga4', 'unknown']) {
+    const bad = report(ids);
+    assert.equal(bad.status, 2);
+    assert.equal(bad.stdout, '');
+  }
+  assert.equal(fs.readFileSync(current, 'utf8'), csv);
+  fs.writeFileSync(current, csv.replace('Follow up', 'Invalid'));
+  const invalid = report('ga4', '--area', 'billing');
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+});
+
+test('offline status shares only selected platforms and clears stale text when none are selected', async t => {
+  const {current, marked} = mergeFiles(t);
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore} = await restoreFixture(t, platforms);
+  const csv = marked('Follow up', 'Reviewed', 'Pending', 'Pending', 'Pending', 'Pending', 'Pending', 'Follow up');
+  fs.writeFileSync(current, csv);
+  window.confirm = () => true;
+  get('#report').open = true;
+  get('#report-platforms input[value=hosting]').click();
+  await restore(csv);
+  const report = get('#report-text');
+  assert.match(report.value, /5 of 6 checks open/);
+  assert.doesNotMatch(report.value, /Hosting|Unverified/);
+  assert.match(get('#follow-up-draft').value, /Hosting/);
+  get('#report-area').value = 'Billing';
+  get('#report-area').dispatchEvent(new window.Event('change'));
+  const expected = run('status', '--current', current, '--platforms', 'ga4', '--area', 'billing');
+  assert.equal(expected.status, 0, expected.stderr);
+  assert.equal(report.value, expected.stdout);
+  assert.match(report.value, /Selected platforms only\.\n\n0 of 1 check open\./);
+  let copied;
+  Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+  get('#copy-report').click();
+  assert.equal(copied, expected.stdout);
+  assert.equal(await downloadAudit(window, get, '#download-report', 'ownfirst-status-selected-billing.md'), expected.stdout);
+  get('#report-platforms input[value=ga4]').click();
+  assert.equal(report.value, '');
+  assert.ok(report.hidden && get('#copy-report').disabled && get('#download-report').disabled);
+  assert.match(get('#report-status').textContent, /Select a platform/);
+  get('#report-platforms input[value=hosting]').click();
+  assert.ok(!report.hidden && !get('#copy-report').disabled && !get('#download-report').disabled);
+  assert.match(report.value, /Hosting \(Unverified guidance\) — Follow up/);
+  assert.doesNotMatch(report.value, /Analytics/);
+  assert.equal(await downloadAudit(window, get), csv);
+  get('[name=platform][value=hosting]').click();
+  get('#builder').requestSubmit();
+  assert.ok(get('#report-selection').hidden);
+  assert.match(report.value, /Google Analytics 4/);
+  assert.doesNotMatch(report.value, /Hosting|Selected platforms only/);
 });

@@ -9,12 +9,12 @@
 #unsaved-audit summary{font-weight:650;cursor:pointer}
 #unsaved-list{margin:8px 0 0;padding-left:18px}
 #report,#comparison,#follow-up,#merge-preview,#assignment,#recheck{margin-bottom:12px;background:#f4f7f0;border-radius:8px;padding:12px}
-#assignment fieldset,#question-selection,#recheck-selection{margin:12px 0}
-#question-status:empty{display:none}
+#assignment fieldset,#question-selection,#recheck-selection,#report-selection{margin:12px 0}
+#question-status:empty,#report-status:empty{display:none}
 #return-help{margin-bottom:0}
 #merge-source{margin:0;overflow-wrap:anywhere}
 #merge-details{height:180px;margin-bottom:8px}
-#recheck button:disabled,#merge-preview button:disabled,#assignment button:disabled,#audit-history button:disabled,#copy-follow-up:disabled{opacity:.6;cursor:default}
+#report button:disabled,#recheck button:disabled,#merge-preview button:disabled,#assignment button:disabled,#audit-history button:disabled,#copy-follow-up:disabled{opacity:.6;cursor:default}
 #history-status:empty{display:none}
 #recheck-list{margin-bottom:8px}
 #recheck > label{margin-top:10px}

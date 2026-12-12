@@ -83,11 +83,16 @@ export function buildUi(platforms: Platform[]): string {
 <p class="audit-note" id="history-status" role="status"></p>
 <details id="report">
 <summary>Share audit status</summary>
-<p class="audit-note" id="report-help">This report covers every platform, including unsaved marks. It omits both names. Checklist filters don’t affect it.</p>
+<p class="audit-note" id="report-help">The report includes unsaved marks and omits both names. Checklist filters don’t affect it.</p>
+<fieldset id="report-selection">
+<legend>Include in this report</legend>
+<div id="report-platforms" class="platforms"></div>
+</fieldset>
 <div class="area-picker">
 <label for="report-area">Report on</label>
 <select id="report-area" aria-controls="report-text"><option value="">All areas</option></select>
 </div>
+<p class="audit-note" id="report-status" role="status"></p>
 <textarea id="report-text" readonly aria-label="Audit status in Markdown" aria-describedby="report-help"></textarea>
 <div class="actions">
 <button type="button" class="text-button" id="copy-report">Copy report</button>

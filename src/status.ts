@@ -10,8 +10,8 @@ interface PlatformStatus {
   notApplicable: number;
 }
 
-// The CLI validates the whole CSV before limiting the report to one area.
-export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilter = '') {
+// Callers select whole platforms before we narrow the report to an area.
+export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilter = '', partial = false) {
   const rows = areaFilter ? audit.filter(row => row.area === areaFilter) : audit;
   const groups = new Map<string, PlatformStatus>();
   const totals = {followUp: 0, pending: 0, reviewed: 0, notApplicable: 0};
@@ -32,10 +32,12 @@ export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilte
   const platforms = [...groups.values()];
   const open = totals.pending + totals.followUp;
   if (format === 'json') {
-    return {open, text: JSON.stringify({version: 1, area: areaFilter || undefined, open, totals, platforms}, null, 2) + '\n'};
+    const report = {version: 1, area: areaFilter || undefined, selectedPlatformsOnly: partial || undefined, open, totals, platforms};
+    return {open, text: JSON.stringify(report, null, 2) + '\n'};
   }
   const lines = [
     areaFilter ? `# Audit status — ${markdownEscape(areaFilter)}` : '# Audit status', '',
+    ...(partial ? ['Selected platforms only.', ''] : []),
     `${open} of ${rows.length} ${rows.length === 1 ? 'check' : 'checks'} open.`, '',
     `Follow up: ${totals.followUp} · Pending: ${totals.pending} · Reviewed: ${totals.reviewed} · N/A: ${totals.notApplicable}`, '',
     'These marks describe this review. They cannot verify live account access.'

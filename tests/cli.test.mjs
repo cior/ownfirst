@@ -365,6 +365,41 @@ test('CLI comparison separates platform changes from shared checks and matches s
   assert.equal(fs.readFileSync(current, 'utf8'), after);
 });
 
+test('compare --still-open includes unchanged and switched open marks only on shared platforms', t => {
+  const {earlier, current, compare} = comparisonFiles(t);
+  const platforms = loadPlatforms();
+  function csv(other, marks) {
+    const [header, ...rows] = audit('csv', platforms.filter(p => [other, 'hosting'].includes(p.id))).trimEnd().split('\r\n');
+    let index = 0;
+    const marked = rows.map(row => row.startsWith('"Hosting"') ? row.replace('Pending', marks[index++]) : row);
+    return [header, ...marked.reverse()].join('\n');
+  }
+  fs.writeFileSync(earlier, csv('ga4', ['Pending', 'Follow up', 'Pending', 'Follow up', 'Reviewed', 'Pending']));
+  fs.writeFileSync(current, csv('gtm', ['Pending', 'Follow up', 'Follow up', 'Pending', 'Follow up', 'N/A']));
+  const md = compare('--still-open');
+  assert.equal(md.status, 0, md.stderr);
+  assert.match(md.stdout, /4 of 6 shared checks were open in both reviews/);
+  assert.match(md.stdout, /Hosting \(Unverified guidance\) — Billing: Follow up\n/);
+  assert.match(md.stdout, /Access: Pending → Follow up/);
+  assert.match(md.stdout, /Security: Follow up → Pending/);
+  assert.doesNotMatch(md.stdout, /Google|sample-|\.csv|Offboarding|Evidence/);
+  const json = compare('--still-open', '--format', 'json');
+  assert.equal(json.status, 0, json.stderr);
+  const hosting = {platform: 'Hosting', unverified: true};
+  assert.deepEqual(JSON.parse(json.stdout), {
+    version: 1, comparedChecks: 6, stillOpen: [
+      {...hosting, area: 'Ownership', from: 'Pending', to: 'Pending'},
+      {...hosting, area: 'Billing', from: 'Follow up', to: 'Follow up'},
+      {...hosting, area: 'Access', from: 'Pending', to: 'Follow up'},
+      {...hosting, area: 'Security', from: 'Follow up', to: 'Pending'}
+    ]
+  });
+  fs.writeFileSync(current, audit('csv', platforms.filter(p => p.id === 'hosting')).replaceAll('Pending', 'Reviewed'));
+  assert.match(compare('--still-open').stdout, /0 of 6 shared checks/);
+  fs.writeFileSync(current, audit('csv', platforms.filter(p => p.id === 'gtm')));
+  assert.match(compare('--still-open').stdout, /No platforms in common/);
+});
+
 test('CLI distinguishes unchanged audits from audits with no shared platforms', t => {
   const {earlier, current, compare} = comparisonFiles(t);
   const platforms = loadPlatforms();
@@ -401,6 +436,8 @@ test('CLI rejects incomplete or invalid comparisons without printing filenames, 
   fs.writeFileSync(current, valid);
   fs.writeFileSync(earlier, valid.replace('Identify', 'DemoCell'));
   rejects(compare());
+  rejects(compare('--still-open', '--format', 'json'));
+  rejects(run('status', '--current', current, '--still-open'));
   rejects(compare('--format', 'csv'));
   rejects(run('compare', '--current', current));
 });
@@ -1231,6 +1268,49 @@ test('compare matches sorted rows without replacing marks and copies only change
   assert.equal(get('#comparison').hidden, true);
   assert.equal(get('#changes').value, '');
   assert.equal(select.value, 'Follow up');
+});
+
+test('open in both reviews stays separate from changes and clears stale copies', async t => {
+  const platforms = loadPlatforms().filter(p => p.id === 'hosting');
+  const {window, get, compare, restore} = await restoreFixture(t, platforms);
+  const csv = audit('csv', platforms).replace('Pending', 'Follow up').replaceAll('Pending', 'N/A');
+  window.confirm = () => true;
+  await restore(csv);
+  await compare(csv);
+  const panel = get('#still-open');
+  const list = get('#still-open-list');
+  assert.match(get('#comparison-summary').textContent, /0 of 6 shared checks changed · 1 open in both reviews/);
+  assert.equal(get('#changes').value, '');
+  assert.equal(panel.hidden, false);
+  panel.open = true;
+  assert.equal(list.value, [
+    'Open in both reviews (earlier CSV → current review)',
+    '- Hosting (Unverified guidance) — Ownership: Follow up'
+  ].join('\n'));
+  let copied;
+  Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+  get('#copy-still-open').click();
+  assert.equal(copied, list.value);
+  const select = get('#audit-platforms select');
+  function edit(mark) {
+    select.value = mark;
+    select.dispatchEvent(new window.Event('change'));
+  }
+  edit('Pending');
+  assert.match(list.value, /Ownership: Follow up → Pending/);
+  assert.ok(panel.open);
+  edit('Reviewed');
+  assert.match(get('#comparison-summary').textContent, /0 open in both reviews/);
+  assert.ok(panel.hidden && !panel.open);
+  assert.equal(list.value, '');
+  edit('Follow up');
+  assert.equal(list.value, copied);
+  get('#clear-comparison').click();
+  assert.ok(panel.hidden);
+  assert.equal(list.value, '');
+  await compare(csv);
+  await compare(csv.replace('Follow up', 'Invalid'));
+  assert.equal(list.value, '');
 });
 
 test('offline comparison separates platform changes from live edits to shared checks', async t => {

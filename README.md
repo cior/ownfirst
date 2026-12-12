@@ -145,6 +145,21 @@ For example, if you changed Analytics ownership from **Follow up** to **Reviewed
 
 Use **Clear comparison** to remove the earlier marks from the preview. Restoring a CSV, starting a new guide or reloading the page also clears the comparison.
 
+### Find checks open in both reviews
+
+If billing was **Follow up** last month and is still **Follow up** today, it won’t appear in the change list. Choose **Compare earlier CSV** and expand **Open in both reviews** to see it. Use **Copy open checks** to take that list into a meeting. The list updates as you edit marks and disappears when there are no matches.
+
+A check qualifies when both marks are **Pending** or **Follow up**, in any combination. An arrow shows a change between those marks. The list excludes platforms present in only one review and checks that reopened after **Reviewed** or **N/A**. For every open check today, use **Open checks** under **Filter by status**.
+
+To get the same list from two saved CSVs, run
+
+```sh
+node dist/cli.js compare --earlier january.csv --current march.csv --still-open
+node dist/cli.js compare --earlier january.csv --current march.csv --still-open --format json
+```
+
+JSON includes `comparedChecks` and a `stillOpen` array with both marks for each match. If `comparedChecks` is zero, the audits have no platforms in common.
+
 ## See what’s still open in a saved audit
 
 Run `status` on a downloaded platform CSV to prepare for a review meeting. The Markdown report lists **Follow up** and **Pending** areas for each platform and counts **Reviewed** and **N/A** separately. It includes platforms with no open checks and keeps unverified guidance warnings visible.

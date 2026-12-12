@@ -9,6 +9,8 @@
   const followUpDraft = document.getElementById('follow-up-draft');
   const changes = document.getElementById('changes');
   const copyChanges = document.getElementById('copy-changes');
+  const stillOpenPanel = document.getElementById('still-open');
+  const stillOpenList = document.getElementById('still-open-list');
   const restoreStatus = document.getElementById('restore-status');
   const mergePreview = document.getElementById('merge-preview');
   const fillPending = document.getElementById('fill-pending');
@@ -130,14 +132,23 @@
     if (!earlierAudit) {
       summary.textContent = changes.value = '';
       changes.hidden = copyChanges.hidden = true;
+      stillOpenPanel.hidden = true;
+      stillOpenPanel.open = false;
+      stillOpenList.value = '';
       return;
     }
-    const {comparedChecks, added, removed, changes: edits} = compareAuditRows(earlierAudit.rows, auditRows);
+    const {comparedChecks, added, removed, changes: edits, stillOpen} = compareAuditRows(earlierAudit.rows, auditRows);
     const count = comparedChecks
       ? `${edits.length} of ${comparedChecks} shared checks changed`
       : 'No platforms in common';
     summary.textContent = `Compared with ${earlierAudit.name} · ${count}`;
     const name = item => item.platform + (item.unverified ? ' (Unverified guidance)' : '');
+    if (comparedChecks) summary.textContent += ` · ${stillOpen.length} open in both reviews`;
+    stillOpenPanel.hidden = !stillOpen.length;
+    if (!stillOpen.length) stillOpenPanel.open = false;
+    stillOpenList.value = stillOpen.length
+      ? ['Open in both reviews (earlier CSV → current review)', ...openCheckLines(stillOpen, name)].join('\n')
+      : '';
     const lines = [];
     if (added.length || removed.length) {
       lines.push(count);
@@ -571,6 +582,7 @@
   document.getElementById('copy-message').addEventListener('click', () => copy(messageField));
   document.getElementById('copy-follow-up').addEventListener('click', () => copy(followUpDraft));
   copyChanges.addEventListener('click', () => copy(changes));
+  document.getElementById('copy-still-open').addEventListener('click', () => copy(stillOpenList));
   document.getElementById('clear-comparison').addEventListener('click', () => {
     earlierAudit = undefined;
     updateComparison();

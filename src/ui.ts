@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareAuditRows } from './compare.js';
+import { compareAuditRows, openCheckLines } from './compare.js';
 import { mergeDecision } from './merge.js';
 import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, html } from './core.js';
 
@@ -82,6 +82,12 @@ export function buildUi(platforms: Platform[]): string {
 <button type="button" class="text-button" id="copy-changes">Copy changes</button>
 <button type="button" class="text-button" id="clear-comparison">Clear comparison</button>
 </div>
+<details id="still-open" hidden>
+<summary>Open in both reviews</summary>
+<p class="audit-note">These checks were Pending or Follow up in both reviews. Arrows show how the mark changed.</p>
+<textarea id="still-open-list" readonly aria-label="Checks open in both reviews"></textarea>
+<button type="button" class="text-button" id="copy-still-open">Copy open checks</button>
+</details>
 </div>
 <div class="area-picker">
 <label for="audit-area">Review by area</label>
@@ -106,6 +112,7 @@ export function buildUi(platforms: Platform[]): string {
 <script>const DATA = ${payload}; const auditItems = DATA.auditItems; const safeText = ${safeText.toString()}; const markdownEscape = ${markdownEscape.toString()}; const platformAudit = ${platformAudit.toString()}; const csvCell = ${csvCell.toString()}; const auditCsv = ${auditCsv.toString()};
 const statuses = ${JSON.stringify(statuses)}; const readCsv = ${readCsv.toString()}; const readAuditCsv = ${readAuditCsv.toString()};
 const compareAuditRows = ${compareAuditRows.toString()};
+const openCheckLines = ${openCheckLines.toString()};
 const mergeDecision = ${mergeDecision.toString()};
 const guide = ${guide.toString()}; const clientMessage = ${clientMessage.toString()}; const html = ${html.toString()};\n${js}</script></body></html>`;
 }

@@ -12,7 +12,7 @@ ownfirst message --platforms ga4,gtm --client NAME --agency NAME
 ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--format md|json] [--fail-on-open]
-ownfirst compare --earlier FILE --current FILE [--format md|json]
+ownfirst compare --earlier FILE --current FILE [--format md|json] [--still-open]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
 ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--out FILE]
 ownfirst validate [--check-links]
@@ -24,7 +24,7 @@ async function main(args:string[]):Promise<number>{
  for (let i = 0; i < rest.length; i++) {
    const key = rest[i]!;
    if (!key.startsWith('--') || Object.hasOwn(flags, key)) throw new Error(`Unexpected or repeated argument: ${key}`);
-   if (key === '--check-links' || key === '--fail-on-open') {
+   if (key === '--check-links' || key === '--fail-on-open' || key === '--still-open') {
      flags[key] = true;
      continue;
    }
@@ -39,7 +39,7 @@ async function main(args:string[]):Promise<number>{
    ui: ['--out'],
    audit: ['--format', '--platforms'],
    status: ['--current', '--format', '--fail-on-open'],
-   compare: ['--earlier', '--current', '--format'],
+   compare: ['--earlier', '--current', '--format', '--still-open'],
    extract: ['--current', '--platforms', '--out'],
    merge: ['--base', '--current', '--teammate', '--platforms', '--out'],
    validate: ['--check-links']
@@ -72,7 +72,8 @@ async function main(args:string[]):Promise<number>{
  if (command === 'compare') {
    const format = flags['--format'] ?? 'md';
    if (format !== 'md' && format !== 'json') throw new Error('compare format must be md or json');
-   process.stdout.write(compareAudits(requireString('--earlier'), requireString('--current'), ps.flatMap(platformAudit), format));
+   process.stdout.write(compareAudits(requireString('--earlier'), requireString('--current'),
+     ps.flatMap(platformAudit), format, flags['--still-open'] === true));
    return 0;
  }
  if (command === 'extract') {

@@ -92,18 +92,27 @@
   function updateComparison() {
     document.getElementById('comparison').hidden = !earlierAudit;
     const summary = document.getElementById('comparison-summary');
-    const lines = [];
-    if (earlierAudit) {
-      auditRows.forEach((row, index) => {
-        const previous = earlierAudit.marks[index];
-        if (previous === row.status) return;
-        const warning = row.unverified ? ' (Unverified guidance)' : '';
-        lines.push(`- ${row.platform}${warning} — ${row.area}: ${previous} → ${row.status}`);
-      });
+    if (!earlierAudit) {
+      summary.textContent = changes.value = '';
+      changes.hidden = copyChanges.hidden = true;
+      return;
     }
-    summary.textContent = earlierAudit
-      ? `Compared with ${earlierAudit.name} · ${lines.length} of ${auditRows.length} checks changed`
-      : '';
+    const {comparedChecks, added, removed, changes: edits} = compareAuditRows(earlierAudit.rows, auditRows);
+    const count = comparedChecks
+      ? `${edits.length} of ${comparedChecks} shared checks changed`
+      : 'No platforms in common';
+    summary.textContent = `Compared with ${earlierAudit.name} · ${count}`;
+    const name = item => item.platform + (item.unverified ? ' (Unverified guidance)' : '');
+    const lines = [];
+    if (added.length || removed.length) {
+      lines.push(count);
+      if (added.length) lines.push('', 'Added to the audit', ...added.map(item => `- ${name(item)}`));
+      if (removed.length) lines.push('', 'Removed from the audit', ...removed.map(item => `- ${name(item)}`));
+      if (edits.length) lines.push('', 'Changed checks');
+    }
+    for (const edit of edits) {
+      lines.push(`- ${name(edit)} — ${edit.area}: ${edit.from} → ${edit.to}`);
+    }
     changes.value = lines.length ? ['Audit changes (earlier CSV → current review)', ...lines].join('\n') : '';
     changes.hidden = copyChanges.hidden = !lines.length;
   }
@@ -208,21 +217,26 @@
     };
     reader.onload = () => {
       if (started !== revision) return;
-      let marks;
+      let rows;
       try {
-        marks = readAuditCsv(reader.result, auditRows).map(row => row.status);
+        rows = mode === 'compare'
+          ? readAuditCsv(reader.result, DATA.platforms.flatMap(platformAudit), true)
+          : readAuditCsv(reader.result, auditRows);
       } catch {
-        restoreStatus.textContent = 'No marks changed. Use a complete ownfirst CSV for the same platforms. Only status values may change.';
-        return;
-      }
-      if (mode === 'merge') {
-        teammateAudit = {name: file.name, marks};
-        updateMergePreview();
+        restoreStatus.textContent = mode === 'compare'
+          ? 'No marks changed. Use a complete ownfirst CSV with all six checks for each listed platform. Only status values may change.'
+          : 'No marks changed. Use a complete ownfirst CSV for the same platforms. Only status values may change.';
         return;
       }
       if (mode === 'compare') {
-        earlierAudit = {name: file.name, marks};
+        earlierAudit = {name: file.name, rows};
         updateComparison();
+        return;
+      }
+      const marks = rows.map(row => row.status);
+      if (mode === 'merge') {
+        teammateAudit = {name: file.name, marks};
+        updateMergePreview();
         return;
       }
       if (!window.confirm(`Replace all audit marks for ${currentSetup.client}? The CSV contains no client name. Check that it belongs to this client.\n\n${counts(marks)}`)) {

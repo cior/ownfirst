@@ -590,6 +590,64 @@ test('compare matches sorted rows without replacing marks and copies only change
   assert.equal(select.value, 'Follow up');
 });
 
+test('offline comparison separates platform changes from live edits to shared checks', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting', 'meta'].includes(p.id));
+  const {window, get, compare, values} = await restoreFixture(t, platforms);
+  get('input[value="ga4"]').click();
+  get('#builder').requestSubmit();
+  const ownership = get('#audit-platforms select');
+  ownership.value = 'Reviewed';
+  ownership.dispatchEvent(new window.Event('change'));
+  const original = values();
+  const [header, ...rows] = audit('csv', platforms.slice(0, 2)).trimEnd().split('\r\n');
+  rows[6] = rows[6].replace('Pending', 'Follow up');
+  await compare([header, ...rows.reverse()].join('\n'));
+  assert.deepEqual(values(), original);
+  assert.match(get('#comparison-summary').textContent, /1 of 6 shared checks changed/);
+  const expected = [
+    'Audit changes (earlier CSV → current review)',
+    '1 of 6 shared checks changed', '',
+    'Added to the audit', '- Meta Business Portfolio (Unverified guidance)', '',
+    'Removed from the audit', '- Google Analytics 4', '',
+    'Changed checks', '- Hosting (Unverified guidance) — Ownership: Follow up → Reviewed'
+  ].join('\n');
+  let copied;
+  Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+  get('#copy-changes').click();
+  assert.equal(copied, expected);
+  ownership.value = 'Follow up';
+  ownership.dispatchEvent(new window.Event('change'));
+  assert.match(get('#changes').value, /0 of 6 shared checks changed/);
+  assert.doesNotMatch(get('#changes').value, /Changed checks|Ownership/);
+  assert.equal(get('#copy-changes').hidden, false);
+});
+
+test('disjoint audits can be compared but cannot replace or merge marks', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {get, compare, restore, merge, values} = await restoreFixture(t, platforms);
+  get('input[value="hosting"]').click();
+  get('#builder').requestSubmit();
+  const original = values();
+  const csv = audit('csv', [platforms[1]]).replaceAll('Pending', 'Reviewed');
+  await compare(csv);
+  assert.match(get('#comparison-summary').textContent, /No platforms in common/);
+  assert.match(get('#changes').value, /Added to the audit\n- Google Analytics 4\n\nRemoved from the audit\n- Hosting \(Unverified guidance\)/);
+  assert.doesNotMatch(get('#changes').value, /Reviewed|0 of 0|review\.csv|Demo/);
+  for (const read of [restore, merge]) {
+    await read(csv);
+    assert.match(get('#restore-status').textContent, /same platforms/);
+    assert.ok(get('#merge-preview').hidden);
+    assert.deepEqual(values(), original);
+  }
+  for (const invalid of [csv.trimEnd().split('\r\n').slice(0, -1).join('\n'), csv.replace('Unverified guidance', '')]) {
+    await compare(invalid);
+    assert.match(get('#restore-status').textContent, /all six checks/);
+    assert.ok(get('#comparison').hidden);
+    assert.equal(get('#changes').value, '');
+    assert.deepEqual(values(), original);
+  }
+});
+
 test('equal marks, invalid comparisons, restores and new guides clear stale changes', async t => {
   const platforms = loadPlatforms().slice(0, 1);
   const {window, get, compare, restore, values} = await restoreFixture(t, platforms);

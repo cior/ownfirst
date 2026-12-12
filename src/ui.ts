@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compareAuditRows } from './compare.js';
 import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, html } from './core.js';
 
 const assets = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
@@ -30,7 +31,7 @@ export function buildUi(platforms: Platform[]): string {
 <button type="button" class="secondary" id="merge-audit" aria-describedby="merge-help">Preview teammate CSV</button>
 <input type="file" id="merge-file" accept=".csv,text/csv" aria-label="Teammate audit CSV" hidden>
 </div>
-<p class="audit-note" id="compare-help">Compare an earlier CSV for this client with your current marks. Comparing leaves all marks unchanged.</p>
+<p class="audit-note" id="compare-help">Compare an earlier CSV for this client, even if the platform list changed. Only shared platforms count toward changed checks. Your marks stay unchanged.</p>
 <p class="audit-note" id="merge-help">Working together? Preview a teammate’s marks for the same platforms. You can fill pending checks across all areas and review disagreements separately.</p>
 <p id="restore-status" role="status"></p>
 <div id="merge-preview" hidden>
@@ -51,7 +52,7 @@ export function buildUi(platforms: Platform[]): string {
 </details>
 <div id="comparison" hidden>
 <p class="audit-note" id="comparison-summary" role="status"></p>
-<textarea id="changes" readonly aria-label="Changed checks from earlier CSV to current review"></textarea>
+<textarea id="changes" readonly aria-label="Platform and check changes since the earlier CSV"></textarea>
 <div class="actions">
 <button type="button" class="text-button" id="copy-changes">Copy changes</button>
 <button type="button" class="text-button" id="clear-comparison">Clear comparison</button>
@@ -71,5 +72,6 @@ export function buildUi(platforms: Platform[]): string {
 <footer><span>MADE FOR BETTER CLIENT HANDOFFS</span><span>Built for trust, not shared passwords.</span></footer></main>
 <script>const DATA = ${payload}; const auditItems = DATA.auditItems; const safeText = ${safeText.toString()}; const markdownEscape = ${markdownEscape.toString()}; const platformAudit = ${platformAudit.toString()}; const csvCell = ${csvCell.toString()}; const auditCsv = ${auditCsv.toString()};
 const statuses = ${JSON.stringify(statuses)}; const readCsv = ${readCsv.toString()}; const readAuditCsv = ${readAuditCsv.toString()};
+const compareAuditRows = ${compareAuditRows.toString()};
 const guide = ${guide.toString()}; const clientMessage = ${clientMessage.toString()}; const html = ${html.toString()};\n${js}</script></body></html>`;
 }

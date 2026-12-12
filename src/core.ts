@@ -83,7 +83,7 @@ export function readCsv(text: string): string[][] {
 }
 
 // Both the offline page and CLI match the exported cells, including any warning.
-// The CLI can infer the platform selection, but each platform must be complete.
+// Comparisons can infer the platform selection, but each platform must be complete.
 export function readAuditCsv(text: string, rows: AuditRow[], inferPlatforms = false): AuditRow[] {
   const [header, ...records] = readCsv(text);
   const [expectedHeader, ...expected] = readCsv(auditCsv(rows));

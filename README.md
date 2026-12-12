@@ -66,9 +66,13 @@ Review the draft and choose **Copy questions**. It includes only checks currentl
 
 ## Share what changed since the last review
 
-With your current marks on screen, choose **Compare earlier CSV** and select a previous export for the same client and platforms. Check the file carefully because the CSV contains no client name. Comparing keeps your current marks intact and uses the same file checks as restoring.
+With your current marks on screen, choose **Compare earlier CSV** and select a previous export for the same client. Check the file carefully because the CSV contains no client name. Comparing keeps your current marks intact.
 
-For example, if you changed Analytics ownership from **Follow up** to **Reviewed**, the preview shows `Google Analytics 4 — Ownership: Follow up → Reviewed`. It updates as you edit. Choose **Copy changes** to share just the changed checks, including any unverified guidance warnings. The text omits both names and the filename.
+If you replaced Tag Manager with Hosting and kept Analytics, the preview lists the two platform changes separately. Only the six Analytics checks count toward the change total. If the lists have no platforms in common, you can still copy the additions and removals. Removing a platform from an audit says nothing about whether anyone revoked access.
+
+Keep all six checks and the original warnings for each platform in the earlier CSV. **Restore audit CSV** and **Preview teammate CSV** still require the same platforms as the current guide.
+
+For example, if you changed Analytics ownership from **Follow up** to **Reviewed**, the preview shows `Google Analytics 4 — Ownership: Follow up → Reviewed`. It updates as you edit. Choose **Copy changes** to share platform changes and changed checks, including any unverified guidance warnings. The text omits both names and the filename.
 
 Use **Clear comparison** to remove the earlier marks from the preview. Restoring a CSV, starting a new guide or reloading the page also clears the comparison.
 
@@ -80,8 +84,6 @@ Use the CLI to compare two downloaded audit CSVs, even if you added or dropped p
 node dist/cli.js compare --earlier january.csv --current march.csv
 node dist/cli.js compare --earlier january.csv --current march.csv --format json
 ```
-
-For example, if you kept Analytics, dropped Tag Manager and added Hosting, the report lists Tag Manager and Hosting separately. Only the six Analytics checks count toward the change total. A platform disappearing from the audit tells you nothing about whether access was revoked.
 
 The command prints Markdown by default. JSON includes `comparedChecks`, `added`, `removed` and `changes`. Both formats omit filenames and flag unverified guidance. Neither input is modified.
 

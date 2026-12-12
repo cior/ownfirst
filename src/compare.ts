@@ -10,24 +10,26 @@ function snapshot(file: string, label: string, template: AuditRow[]) {
   } catch {
     throw new Error(`Choose a readable ${label} CSV file of 128 KB or less.`);
   }
-  let rows: AuditRow[];
   try {
-    rows = readAuditCsv(text, template, true);
+    return readAuditCsv(text, template, true);
   } catch {
     throw new Error(`Invalid ${label} audit. Use a complete ownfirst platform CSV with only status edits.`);
   }
-  const groups = new Map<string, AuditRow[]>();
-  for (const row of rows) {
-    const group = groups.get(row.platform);
-    if (group) group.push(row);
-    else groups.set(row.platform, [row]);
-  }
-  return groups;
 }
 
-export function compareAudits(earlier: string, current: string, template: AuditRow[], format: 'md' | 'json'): string {
-  const before = snapshot(earlier, 'earlier', template);
-  const after = snapshot(current, 'current', template);
+// Both inputs contain complete platforms with checks in template order.
+export function compareAuditRows(earlier: AuditRow[], current: AuditRow[]) {
+  function byPlatform(rows: AuditRow[]) {
+    const groups = new Map<string, AuditRow[]>();
+    for (const row of rows) {
+      const group = groups.get(row.platform);
+      if (group) group.push(row);
+      else groups.set(row.platform, [row]);
+    }
+    return groups;
+  }
+  const before = byPlatform(earlier);
+  const after = byPlatform(current);
   const added = [];
   const removed = [];
   const changes = [];
@@ -41,16 +43,19 @@ export function compareAudits(earlier: string, current: string, template: AuditR
       added.push({platform, unverified: rows[0]!.unverified});
       continue;
     }
-    // The shared CSV reader returns each complete platform in template order.
     comparedChecks += rows.length;
     for (const [index, {area, status, unverified}] of rows.entries()) {
       const from = previous[index]!.status;
       if (from !== status) changes.push({platform, area, from, to: status, unverified});
     }
   }
-  if (format === 'json') {
-    return JSON.stringify({version: 1, comparedChecks, added, removed, changes}, null, 2) + '\n';
-  }
+  return {comparedChecks, added, removed, changes};
+}
+
+export function compareAudits(earlier: string, current: string, template: AuditRow[], format: 'md' | 'json'): string {
+  const report = compareAuditRows(snapshot(earlier, 'earlier', template), snapshot(current, 'current', template));
+  if (format === 'json') return JSON.stringify({version: 1, ...report}, null, 2) + '\n';
+  const {comparedChecks, added, removed, changes} = report;
   const name = (item: Pick<AuditRow, 'platform' | 'unverified'>) =>
     markdownEscape(item.platform) + (item.unverified ? ' (Unverified guidance)' : '');
   const lines = ['# Audit changes', '',

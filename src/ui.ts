@@ -138,6 +138,12 @@ export function buildUi(platforms: Platform[]): string {
 <textarea id="still-open-list" readonly aria-label="Checks open in both reviews"></textarea>
 <button type="button" class="text-button" id="copy-still-open">Copy open checks</button>
 </details>
+<details id="reopened" hidden>
+<summary>Reopened checks</summary>
+<p class="audit-note">These checks moved from Reviewed or N/A to Pending or Follow up. A planned repeat review can reopen checks.</p>
+<textarea id="reopened-list" readonly aria-label="Checks reopened since the earlier CSV"></textarea>
+<button type="button" class="text-button" id="copy-reopened">Copy reopened checks</button>
+</details>
 </div>
 <div class="area-picker">
 <label for="audit-area">Review by area</label>

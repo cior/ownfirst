@@ -215,6 +215,19 @@ node dist/cli.js compare --earlier january.csv --current march.csv --still-open 
 
 JSON includes `comparedChecks` and a `stillOpen` array with both marks for each match. If `comparedChecks` is zero, the audits have no platforms in common.
 
+### Find reopened checks
+
+After **Compare earlier CSV**, expand **Reopened checks** to see what needs attention again. For example, a billing check that went from **Reviewed** to **Follow up** appears here. Choose **Copy reopened checks** to share just those changes. The panel appears only when there are matches.
+
+This list covers checks that moved from **Reviewed** or **N/A** to **Pending** or **Follow up** on a platform in both reviews. A scheduled repeat review can reopen a check even if nothing changed in the account.
+
+```sh
+node dist/cli.js compare --earlier january.csv --current march.csv --reopened
+node dist/cli.js compare --earlier january.csv --current march.csv --reopened --format json
+```
+
+JSON includes `comparedChecks` and a `reopened` array with the earlier and current marks. Use `--reopened` and `--still-open` separately.
+
 ## Share audit status
 
 ### In the offline builder

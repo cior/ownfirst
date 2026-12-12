@@ -18,6 +18,7 @@ export function compareAuditRows(earlier: AuditRow[], current: AuditRow[]) {
   const removed = [];
   const changes = [];
   const stillOpen = [];
+  const reopened = [];
   const isOpen = (mark: AuditRow['status']) => mark === 'Pending' || mark === 'Follow up';
   let comparedChecks = 0;
   for (const [platform, rows] of before) {
@@ -34,10 +35,13 @@ export function compareAuditRows(earlier: AuditRow[], current: AuditRow[]) {
       const from = previous[index]!.status;
       const check = {platform, area, from, to: status, unverified};
       if (from !== status) changes.push(check);
-      if (isOpen(from) && isOpen(status)) stillOpen.push(check);
+      if (isOpen(status)) {
+        if (isOpen(from)) stillOpen.push(check);
+        else reopened.push(check);
+      }
     }
   }
-  return {comparedChecks, added, removed, changes, stillOpen};
+  return {comparedChecks, added, removed, changes, stillOpen, reopened};
 }
 
 export function openCheckLines(checks: ReturnType<typeof compareAuditRows>['stillOpen'], label: typeof platformLabel) {
@@ -47,14 +51,17 @@ export function openCheckLines(checks: ReturnType<typeof compareAuditRows>['stil
   });
 }
 
-export function compareAudits(earlier: string, current: string, template: AuditRow[], format: 'md' | 'json', onlyOpen = false): string {
-  const {stillOpen, ...report} = compareAuditRows(readAuditFile(earlier, 'earlier', template), readAuditFile(current, 'current', template));
+export function compareAudits(earlier: string, current: string, template: AuditRow[], format: 'md' | 'json', filter?: 'stillOpen' | 'reopened'): string {
+  const {stillOpen, reopened, ...report} = compareAuditRows(readAuditFile(earlier, 'earlier', template), readAuditFile(current, 'current', template));
   const {comparedChecks, added, removed, changes} = report;
-  if (onlyOpen) {
-    if (format === 'json') return JSON.stringify({version: 1, comparedChecks, stillOpen}, null, 2) + '\n';
-    const lines = ['# Open in both reviews', '',
-      comparedChecks ? `${stillOpen.length} of ${comparedChecks} shared checks were open in both reviews.` : 'No platforms in common.'];
-    if (stillOpen.length) lines.push('', ...openCheckLines(stillOpen, platformLabel));
+  if (filter) {
+    const checks = filter === 'reopened' ? reopened : stillOpen;
+    if (format === 'json') return JSON.stringify({version: 1, comparedChecks, [filter]: checks}, null, 2) + '\n';
+    const title = filter === 'reopened' ? 'Reopened checks' : 'Open in both reviews';
+    const description = filter === 'reopened' ? 'reopened' : 'were open in both reviews';
+    const lines = [`# ${title}`, '',
+      comparedChecks ? `${checks.length} of ${comparedChecks} shared checks ${description}.` : 'No platforms in common.'];
+    if (checks.length) lines.push('', ...openCheckLines(checks, platformLabel));
     return lines.join('\n') + '\n';
   }
   if (format === 'json') return JSON.stringify({version: 1, ...report}, null, 2) + '\n';

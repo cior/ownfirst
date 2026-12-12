@@ -12,8 +12,6 @@
   const copyQuestions = document.getElementById('copy-follow-up');
   const changes = document.getElementById('changes');
   const copyChanges = document.getElementById('copy-changes');
-  const stillOpenPanel = document.getElementById('still-open');
-  const stillOpenList = document.getElementById('still-open-list');
   const restoreStatus = document.getElementById('restore-status');
   const mergePreview = document.getElementById('merge-preview');
   const fillPending = document.getElementById('fill-pending');
@@ -214,38 +212,50 @@
     });
   }
 
+  const comparisonLabel = item => item.platform + (item.unverified ? ' (Unverified guidance)' : '');
+  function comparisonList(id) {
+    const panel = document.getElementById(id);
+    const title = panel.querySelector('summary').textContent;
+    const list = document.getElementById(id + '-list');
+    document.getElementById('copy-' + id).addEventListener('click', () => copy(list));
+    return function update(checks = []) {
+      panel.hidden = !checks.length;
+      if (!checks.length) panel.open = false;
+      list.value = checks.length
+        ? [title + ' (earlier CSV → current review)', ...openCheckLines(checks, comparisonLabel)].join('\n')
+        : '';
+    };
+  }
+  const updateStillOpen = comparisonList('still-open');
+  const updateReopened = comparisonList('reopened');
+
   function updateComparison() {
     document.getElementById('comparison').hidden = !earlierAudit;
     const summary = document.getElementById('comparison-summary');
     if (!earlierAudit) {
       summary.textContent = changes.value = '';
       changes.hidden = copyChanges.hidden = true;
-      stillOpenPanel.hidden = true;
-      stillOpenPanel.open = false;
-      stillOpenList.value = '';
+      updateStillOpen();
+      updateReopened();
       return;
     }
-    const {comparedChecks, added, removed, changes: edits, stillOpen} = compareAuditRows(earlierAudit.rows, auditRows);
+    const {comparedChecks, added, removed, changes: edits, stillOpen, reopened} = compareAuditRows(earlierAudit.rows, auditRows);
     const count = comparedChecks
       ? `${edits.length} of ${comparedChecks} shared checks changed`
       : 'No platforms in common';
     summary.textContent = `Compared with ${earlierAudit.name} · ${count}`;
-    const name = item => item.platform + (item.unverified ? ' (Unverified guidance)' : '');
-    if (comparedChecks) summary.textContent += ` · ${stillOpen.length} open in both reviews`;
-    stillOpenPanel.hidden = !stillOpen.length;
-    if (!stillOpen.length) stillOpenPanel.open = false;
-    stillOpenList.value = stillOpen.length
-      ? ['Open in both reviews (earlier CSV → current review)', ...openCheckLines(stillOpen, name)].join('\n')
-      : '';
+    if (comparedChecks) summary.textContent += ` · ${stillOpen.length} open in both reviews · ${reopened.length} reopened`;
+    updateStillOpen(stillOpen);
+    updateReopened(reopened);
     const lines = [];
     if (added.length || removed.length) {
       lines.push(count);
-      if (added.length) lines.push('', 'Added to the audit', ...added.map(item => `- ${name(item)}`));
-      if (removed.length) lines.push('', 'Removed from the audit', ...removed.map(item => `- ${name(item)}`));
+      if (added.length) lines.push('', 'Added to the audit', ...added.map(item => `- ${comparisonLabel(item)}`));
+      if (removed.length) lines.push('', 'Removed from the audit', ...removed.map(item => `- ${comparisonLabel(item)}`));
       if (edits.length) lines.push('', 'Changed checks');
     }
     for (const edit of edits) {
-      lines.push(`- ${name(edit)} — ${edit.area}: ${edit.from} → ${edit.to}`);
+      lines.push(`- ${comparisonLabel(edit)} — ${edit.area}: ${edit.from} → ${edit.to}`);
     }
     changes.value = lines.length ? ['Audit changes (earlier CSV → current review)', ...lines].join('\n') : '';
     changes.hidden = copyChanges.hidden = !lines.length;
@@ -767,7 +777,6 @@
   });
   copyQuestions.addEventListener('click', () => copy(followUpDraft));
   copyChanges.addEventListener('click', () => copy(changes));
-  document.getElementById('copy-still-open').addEventListener('click', () => copy(stillOpenList));
   document.getElementById('clear-comparison').addEventListener('click', () => {
     earlierAudit = undefined;
     updateComparison();

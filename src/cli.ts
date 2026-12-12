@@ -14,7 +14,7 @@ ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--area AREA] [--format md|json] [--fail-on-open]
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
-ownfirst compare --earlier FILE --current FILE [--format md|json] [--still-open]
+ownfirst compare --earlier FILE --current FILE [--format md|json] [--still-open | --reopened]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
 ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--out FILE]
 ownfirst validate [--check-links]
@@ -26,7 +26,7 @@ async function main(args:string[]):Promise<number>{
  for (let i = 0; i < rest.length; i++) {
    const key = rest[i]!;
    if (!key.startsWith('--') || Object.hasOwn(flags, key)) throw new Error(`Unexpected or repeated argument: ${key}`);
-   if (key === '--check-links' || key === '--fail-on-open' || key === '--still-open' || key === '--include-na') {
+   if (['--check-links', '--fail-on-open', '--still-open', '--reopened', '--include-na'].includes(key)) {
      flags[key] = true;
      continue;
    }
@@ -43,7 +43,7 @@ async function main(args:string[]):Promise<number>{
    status: ['--current', '--area', '--format', '--fail-on-open'],
    recheck: ['--current', '--platforms', '--area', '--include-na', '--out'],
    questions: ['--current', '--platforms', '--area'],
-   compare: ['--earlier', '--current', '--format', '--still-open'],
+   compare: ['--earlier', '--current', '--format', '--still-open', '--reopened'],
    extract: ['--current', '--platforms', '--out'],
    merge: ['--base', '--current', '--teammate', '--platforms', '--out'],
    validate: ['--check-links']
@@ -99,8 +99,10 @@ async function main(args:string[]):Promise<number>{
  if (command === 'compare') {
    const format = flags['--format'] ?? 'md';
    if (format !== 'md' && format !== 'json') throw new Error('compare format must be md or json');
+   if (flags['--still-open'] && flags['--reopened']) throw new Error('Choose either --still-open or --reopened');
+   const filter = flags['--reopened'] ? 'reopened' : flags['--still-open'] ? 'stillOpen' : undefined;
    process.stdout.write(compareAudits(requireString('--earlier'), requireString('--current'),
-     ps.flatMap(platformAudit), format, flags['--still-open'] === true));
+     ps.flatMap(platformAudit), format, filter));
    return 0;
  }
  if (command === 'extract') {

@@ -24,7 +24,7 @@
 #comparison-summary{margin:0;overflow-wrap:anywhere}
 #changes{height:165px}
 #audit-platforms details{border-top:1px solid #e1e8df;padding:12px 0}
-#audit-platforms summary,#report summary,#follow-up summary,#assignment summary,#recheck summary,#still-open summary{font-size:13px;font-weight:650;cursor:pointer}
+#audit-platforms summary,#report summary,#follow-up summary,#assignment summary,#recheck summary,#comparison summary{font-size:13px;font-weight:650;cursor:pointer}
 #audit-platforms .platform-warning{font-size:11px;color:#8b5a36;margin:6px 0}
 .audit-check:not([hidden]){display:flex;align-items:start;gap:12px;margin:14px 0;font-size:12px;line-height:1.5;font-weight:400}
 .audit-check span{flex:1}

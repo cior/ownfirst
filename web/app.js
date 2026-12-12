@@ -246,6 +246,23 @@
     restoreStatus.textContent = '';
   }
 
+  const resumeFile = document.getElementById('resume-file');
+  document.getElementById('resume-audit').addEventListener('click', () => {
+    if (currentSetup) return;
+    for (const id of ['client', 'agency']) {
+      const field = document.getElementById(id);
+      if (!field.value.trim()) {
+        formStatus.textContent = 'Enter both names before choosing an audit CSV.';
+        field.focus();
+        return;
+      }
+    }
+    resumeFile.click();
+  });
+  resumeFile.addEventListener('change', () => {
+    if (!currentSetup) readAudit(resumeFile, 'resume');
+  });
+
   for (const [mode, inputId] of [['restore', 'audit-file'], ['compare', 'compare-file'], ['merge', 'merge-file'], ['base', 'base-file']]) {
     const input = document.getElementById(inputId);
     document.getElementById(`${mode}-audit`).addEventListener('click', () => input.click());
@@ -259,6 +276,8 @@
     const teammate = mode === 'base' ? teammateAudit : undefined;
     if (mode === 'base' && !teammate) return;
     invalidateRead();
+    const status = mode === 'resume' ? formStatus : restoreStatus;
+    status.textContent = '';
     closeMerge();
     actionStatus.textContent = '';
     if (mode === 'compare') {
@@ -266,23 +285,23 @@
       updateComparison();
     }
     if (file.size > 128 * 1024) {
-      restoreStatus.textContent = 'Choose an ownfirst audit CSV of 128 KB or less.';
+      status.textContent = 'Choose an ownfirst audit CSV of 128 KB or less.';
       return;
     }
     const started = revision;
     const reader = new FileReader();
     reader.onerror = () => {
-      if (started === revision) restoreStatus.textContent = 'Could not read this file. Your marks are unchanged.';
+      if (started === revision) status.textContent = 'Could not read this file. Your marks are unchanged.';
     };
     reader.onload = () => {
       if (started !== revision) return;
+      const inferPlatforms = mode === 'compare' || mode === 'resume';
       let rows;
       try {
-        rows = mode === 'compare'
-          ? readAuditCsv(reader.result, DATA.platforms.flatMap(platformAudit), true)
-          : readAuditCsv(reader.result, auditRows);
+        const expected = inferPlatforms ? DATA.platforms.flatMap(checksForPlatform) : auditRows;
+        rows = readAuditCsv(reader.result, expected, inferPlatforms);
       } catch {
-        restoreStatus.textContent = mode === 'compare'
+        status.textContent = inferPlatforms
           ? 'No marks changed. Use a complete ownfirst CSV with all six checks for each listed platform. Only status values may change.'
           : 'No marks changed. Use a complete ownfirst CSV for the same platforms. Only status values may change.';
         return;
@@ -293,6 +312,7 @@
         return;
       }
       const marks = rows.map(row => row.status);
+      if (mode === 'resume') return resumeAudit(rows);
       if (mode === 'merge' || mode === 'base') {
         const snapshot = {name: file.name, marks};
         teammateAudit = teammate ? {...teammate, base: snapshot} : {...snapshot, choices: new Map()};
@@ -311,6 +331,28 @@
     reader.readAsText(file);
   }
 
+  function resumeAudit(rows) {
+    const client = document.getElementById('client').value.trim();
+    const agency = document.getElementById('agency').value.trim();
+    if (!client || !agency || currentSetup) return;
+    const ids = new Set(rows.map(row => row.platformId));
+    const platforms = DATA.platforms.filter(platform => ids.has(platform.id));
+    const names = platforms.map(platform => platform.name).join(', ');
+    if (!window.confirm(`Resume this audit for ${client}? The CSV contains no client name. Check that it belongs to this client.\n\nUse these platforms from the CSV: ${names}\n${counts(rows.map(row => row.status))}`)) {
+      formStatus.textContent = 'Resume canceled. Your platform selection is unchanged.';
+      return;
+    }
+    for (const box of platformList.querySelectorAll('input')) box.checked = ids.has(box.value);
+    buildAudit(platforms, rows);
+    showGuide(platforms, {client, agency, ids: [...ids]});
+    restoreStatus.textContent = `Resumed ${rows.length} checks from CSV.`;
+    document.getElementById('download-audit').focus();
+  }
+
+  function checksForPlatform(platform) {
+    return platformAudit(platform).map(row => ({...row, platformId: platform.id}));
+  }
+
   function buildAudit(platforms, previousRows) {
     auditPlatforms.replaceChildren();
     auditArea.value = '';
@@ -320,9 +362,7 @@
     for (const platform of platforms) {
       // Adding a platform can shift every row in the checklist.
       const rows = previousRows.filter(row => row.platformId === platform.id);
-      if (!rows.length) {
-        for (const row of platformAudit(platform)) rows.push({...row, platformId: platform.id});
-      }
+      if (!rows.length) rows.push(...checksForPlatform(platform));
       auditRows.push(...rows);
       const group = document.createElement('details');
       const summary = document.createElement('summary');
@@ -371,7 +411,8 @@
     }
     label.append(input, name); platformList.append(label);
   }
-  form.addEventListener('input', () => {
+  form.addEventListener('input', event => {
+    if (event.target === resumeFile) return;
     invalidateRead();
     closeMerge();
     document.getElementById('empty').hidden = false; document.getElementById('output').hidden = true;
@@ -411,16 +452,22 @@
         formStatus.textContent = 'Kept marks for platforms still selected. New platforms start at Pending.';
         if (earlierAudit) formStatus.textContent += ' Cleared the previous CSV comparison.';
       }
-      currentSetup = setup;
       buildAudit(platforms, sameNames ? auditRows : []);
     }
+    showGuide(platforms, setup);
+  });
+
+  function showGuide(platforms, setup) {
+    currentSetup = setup;
+    const {client, agency} = setup;
+    document.getElementById('resume-setup').hidden = true;
     rendered = guide(platforms, client, agency);
     guideField.value = rendered;
     messageField.value = clientMessage(platforms, client, agency);
     document.getElementById('empty').hidden = true;
     document.getElementById('output').hidden = false;
     actionStatus.textContent = 'Your guide is ready to review.';
-  });
+  }
   function download(content, type, filename) {
     const blob = new Blob([content], {type});
     const url = URL.createObjectURL(blob);

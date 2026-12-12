@@ -30,7 +30,13 @@ After creating a guide in the offline builder, expand a platform under **Day-one
 
 Use **Download audit CSV** before closing or reloading the page. The CSV includes the platform, area, check, current status and any unverified guidance warning. Marks live only in the open page unless you download a copy.
 
-To resume, create a guide with the same platforms, choose **Restore audit CSV** and review the incoming totals before replacing your marks. **Check that the file belongs to this client.** The CSV omits both names, so the builder cannot tell two clients with the same platforms apart. The file is read locally.
+### Resume from a saved CSV
+
+On a fresh page, enter the client and agency names and choose **Resume from audit CSV**. You can skip the platform checkboxes. Review the detected platforms and mark totals before confirming. The builder selects those platforms, creates the guide and restores your marks and follow-up questions. Cancel to keep your setup unchanged.
+
+**Check that the file belongs to this client.** The CSV omits both names. Check the platform list too. If someone deleted every row for a platform, the builder has no way to know it was part of the review.
+
+Once you’ve created a guide, use **Restore audit CSV** to replace its marks. This requires the same platforms as the guide. Both options read the file locally.
 
 You can sort the rows or edit the status column in a spreadsheet. Keep the original columns, every check and all warnings intact. Save as comma-separated UTF-8 CSV (up to 128 KB) using only `Pending`, `Reviewed`, `Follow up` or `N/A` for statuses. A duplicate, missing or changed check, including outdated guidance, cancels the entire import and leaves your marks intact.
 

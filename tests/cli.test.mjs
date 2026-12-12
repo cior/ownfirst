@@ -374,7 +374,7 @@ test('offline audit tracks independent marks, exports current CSV and guards uns
   assert.match(get('#guide').value, /New Bakery/);
 });
 
-async function restoreFixture(t, platforms) {
+async function setupFixture(t, platforms) {
   const {JSDOM, VirtualConsole} = await import('jsdom');
   const {buildUi} = await import('../dist/ui.js');
   const errors = [];
@@ -384,14 +384,6 @@ async function restoreFixture(t, platforms) {
   const get = selector => window.document.querySelector(selector);
   get('#client').value = 'Demo Bakery';
   get('#agency').value = 'Demo Studio';
-  for (const input of window.document.querySelectorAll('input[name=platform]')) input.click();
-  get('#builder').requestSubmit();
-  for (const [button, input] of [['#restore-audit', '#audit-file'], ['#compare-audit', '#compare-file'], ['#merge-audit', '#merge-file']]) {
-    let opened = false;
-    get(input).click = () => { opened = true; };
-    get(button).click();
-    assert.ok(opened);
-  }
   let finished;
   window.FileReader = class extends window.FileReader {
     constructor() {
@@ -407,12 +399,105 @@ async function restoreFixture(t, platforms) {
     return finished;
   }
   const values = () => Array.from(window.document.querySelectorAll('#audit-platforms select'), s => s.value);
+  const resume = text => chooseFile(get('#resume-file'), text);
+  return {window, get, values, resume, chooseFile};
+}
+
+async function restoreFixture(t, platforms) {
+  const {window, get, values, chooseFile} = await setupFixture(t, platforms);
+  for (const input of window.document.querySelectorAll('input[name=platform]')) input.click();
+  get('#builder').requestSubmit();
+  for (const [button, input] of [['#restore-audit', '#audit-file'], ['#compare-audit', '#compare-file'], ['#merge-audit', '#merge-file']]) {
+    let opened = false;
+    get(input).click = () => { opened = true; };
+    get(button).click();
+    assert.ok(opened);
+  }
   const restore = text => chooseFile(get('#audit-file'), text);
   const compare = text => chooseFile(get('#compare-file'), text);
   const merge = text => chooseFile(get('#merge-file'), text);
   const base = text => chooseFile(get('#base-file'), text, 'original.csv');
   return {window, get, restore, compare, merge, base, values};
 }
+
+test('resume detects platforms from a sorted CSV and rebuilds the guide, marks and questions', async t => {
+  const platforms = loadPlatforms();
+  const {window, get, resume} = await setupFixture(t, platforms);
+  let opened = false;
+  get('#resume-file').click = () => { opened = true; };
+  get('#agency').value = '  ';
+  get('#resume-audit').click();
+  assert.equal(opened, false);
+  assert.equal(window.document.activeElement, get('#agency'));
+  get('#agency').value = 'Demo Studio';
+  get('[value=gtm]').click();
+  get('#resume-audit').click();
+  assert.ok(opened);
+  const selected = platforms.filter(p => ['ga4', 'hosting'].includes(p.id));
+  const csv = audit('csv', selected).replace('Pending', 'Reviewed').replaceAll(
+    '"Pending","Unverified guidance"', '"Follow up","Unverified guidance"');
+  const [header, ...rows] = csv.trimEnd().split('\r\n');
+  const prompts = [];
+  window.confirm = message => { prompts.push(message); return true; };
+  await resume([header, ...rows.reverse()].join('\n'));
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /Demo Bakery.*no client name/);
+  assert.match(prompts[0], /Google Analytics 4, Hosting/);
+  assert.match(prompts[0], /Pending: 5 · Reviewed: 1 · Follow up: 6 · N\/A: 0/);
+  assert.ok(get('#resume-setup').hidden);
+  assert.equal(get('#output').hidden, false);
+  assert.equal(get('#guide').value, guide(selected, 'Demo Bakery', 'Demo Studio'));
+  assert.match(get('#message').value, /Demo Studio/);
+  assert.match(get('#follow-up-draft').value, /Unverified guidance for Hosting/);
+  assert.deepEqual(Array.from(window.document.querySelectorAll('[name=platform]:checked'), box => box.value), ['ga4', 'hosting']);
+  assert.equal(await downloadAudit(window, get), csv);
+  get('#builder').requestSubmit();
+  assert.equal(await downloadAudit(window, get), csv);
+});
+
+test('invalid or canceled resume leaves manual selections intact and a new guide starts pending', async t => {
+  const platforms = loadPlatforms();
+  const {window, get, resume, values} = await setupFixture(t, platforms);
+  const csv = audit('csv', platforms.filter(p => p.id === 'hosting')).replace('Pending', 'Reviewed');
+  get('[value=gtm]').click();
+  let prompts = 0;
+  window.confirm = () => { prompts++; return false; };
+  await resume('a'.repeat(128 * 1024 + 1));
+  assert.match(get('#form-status').textContent, /128 KB/);
+  for (const invalid of [csv.split('\r\n').slice(0, -2).join('\n'), csv.replace('Unverified guidance', ''), csv.replace('Reviewed', 'Done')]) {
+    await resume(invalid);
+    assert.match(get('#form-status').textContent, /complete ownfirst CSV/);
+  }
+  assert.equal(prompts, 0);
+  await resume(csv);
+  assert.equal(prompts, 1);
+  assert.match(get('#form-status').textContent, /canceled/);
+  assert.ok(get('#output').hidden);
+  assert.ok(get('[value=gtm]').checked);
+  assert.equal(get('[value=hosting]').checked, false);
+  assert.deepEqual(values(), []);
+  get('#builder').requestSubmit();
+  assert.deepEqual(values(), Array(6).fill('Pending'));
+  assert.ok(get('#resume-setup').hidden);
+});
+
+test('unfinished resume cannot replace a newer setup or a guide created manually', async t => {
+  const platforms = loadPlatforms();
+  const {window, get, resume, values} = await setupFixture(t, platforms);
+  const csv = audit('csv', platforms).replace('Pending', 'Reviewed');
+  let prompts = 0;
+  window.confirm = () => { prompts++; return true; };
+  const first = resume(csv);
+  get('[value=ga4]').click();
+  await first;
+  assert.equal(prompts, 0);
+  const second = resume(csv);
+  get('#builder').requestSubmit();
+  await second;
+  await resume(csv);
+  assert.equal(prompts, 0);
+  assert.deepEqual(values(), Array(6).fill('Pending'));
+});
 
 test('shared original stages independent edits and requires a choice for every conflict across areas', async t => {
   const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));

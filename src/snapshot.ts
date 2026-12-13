@@ -1,15 +1,18 @@
 import fs from 'node:fs';
 import { type AuditRow, markdownEscape, readAuditCsv } from './core.js';
 
-export function readAuditFile(file: string, label: string, template: AuditRow[], inferPlatforms = true) {
-  let text: string;
+export function readSmallFile(file: string, label: string) {
   try {
     const stat = fs.statSync(file);
     if (!stat.isFile() || stat.size > 128 * 1024) throw new Error();
-    text = fs.readFileSync(file, 'utf8');
+    return fs.readFileSync(file, 'utf8');
   } catch {
-    throw new Error(`Choose a readable ${label} CSV file of 128 KB or less.`);
+    throw new Error(`Choose a readable ${label} file of 128 KB or less.`);
   }
+}
+
+export function readAuditFile(file: string, label: string, template: AuditRow[], inferPlatforms = true) {
+  const text = readSmallFile(file, `${label} CSV`);
   try {
     return readAuditCsv(text, template, inferPlatforms);
   } catch {

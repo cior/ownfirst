@@ -271,28 +271,14 @@
   document.getElementById('select-completed').addEventListener('click', () => {
     const report = selectedReport('md');
     if (!report?.taskLines) return;
-    // Match against the exact visible export, including warnings and current marks.
-    const {header, taskLines} = report;
-    const positions = new Map(taskLines.map((line, index) => [line, index]));
-    const pasted = taskMarkdown.value.trim();
-    const body = pasted.startsWith(header) ? pasted.slice(header.length) : pasted;
-    const checked = new Set();
-    for (const line of body.split('\n')) {
-      if (!line.trim()) continue;
-      const key = line.replace(/^- \[[xX]\] /, '- [ ] ');
-      const index = positions.get(key);
-      if (index === undefined) {
-        taskPasteStatus.textContent = 'A line is repeated or doesn’t match this report. Check the filters and task text. Selection unchanged.';
-        return;
-      }
-      positions.delete(key);
-      if (key !== line) checked.add(index);
-    }
-    if (!checked.size) {
-      taskPasteStatus.textContent = 'No tasks marked [x]. Selection unchanged.';
+    let checked;
+    try {
+      checked = checkedTasks(report, taskMarkdown.value);
+    } catch (error) {
+      taskPasteStatus.textContent = error.message + ' Selection unchanged.';
       return;
     }
-    taskList.querySelectorAll('input').forEach((box, index) => { box.checked = checked.has(index); });
+    taskList.querySelectorAll('input').forEach((box, index) => { box.checked = checked.has(report.tasks[index]); });
     updateTaskSelection();
     taskPasteStatus.textContent = `Selected ${checked.size} ${checked.size === 1 ? 'task' : 'tasks'}. Review the selection before applying it.`;
     taskMarkdown.value = '';

@@ -10,6 +10,28 @@ interface PlatformStatus {
   notApplicable: number;
 }
 
+// Validate unchecked lines too, so a stale or mixed list never applies partially.
+export function checkedTasks(report: ReturnType<typeof statusReport>, markdown: string) {
+  const {tasks, header, taskLines} = report;
+  if (!tasks || !header || !taskLines) throw new Error('No open tasks match these filters.');
+  const remaining = new Map(taskLines.map((line, index) => [line, tasks[index]!]));
+  const checked = new Set<AuditRow>();
+  const normalized = markdown.replace(/\r\n?/g, '\n').trimEnd();
+  const text = normalized.trimStart();
+  const body = text.startsWith(header) ? text.slice(header.length) : text;
+  const firstLine = normalized.slice(0, normalized.length - body.length).split('\n').length;
+  for (const [i, line] of body.split('\n').entries()) {
+    if (!line.trim()) continue;
+    const key = line.replace(/^- \[[xX]\] /, '- [ ] ');
+    const task = remaining.get(key);
+    if (!task) throw new Error(`Line ${firstLine + i} is repeated or doesn’t match this report. Check the filters and task text.`);
+    remaining.delete(key);
+    if (key !== line) checked.add(task);
+  }
+  if (!checked.size) throw new Error('No tasks marked [x].');
+  return checked;
+}
+
 // Callers select whole platforms before we narrow the report to an area.
 export function statusReport(
   audit: AuditRow[], format: 'md' | 'json' | 'csv', areaFilter = '', partial = false,

@@ -430,6 +430,23 @@ If a teammate checked off tasks in an issue, copy the raw Markdown. Check that t
 
 Every pasted task must appear once in the current list with the same mark, warning and wording. If a line is unfamiliar, repeated or out of date, or no boxes are checked, your selection stays unchanged. Changing a report filter or an audit mark clears the paste field.
 
+#### Update a saved audit from Markdown on the command line
+
+Export the open billing tasks and change completed boxes in `billing.md` to `[x]`.
+
+```sh
+node dist/cli.js status --current march.csv --tasks --area billing > billing.md
+```
+
+Run `complete` to preview each proposed change. Confirm that the tasks belong to this client, then add `--out` to save the full audit with only the checked tasks marked **Reviewed**.
+
+```sh
+node dist/cli.js complete --current march.csv --from billing.md --area billing
+node dist/cli.js complete --current march.csv --from billing.md --area billing --out updated.csv
+```
+
+Use the same `--platforms`, `--area` and `--task-status` filters as the export. You can also save just the task lines in any order. The Markdown file can be up to 128 KB. A duplicate or mismatched line, even an unchecked one, stops the import and reports the line number. The command refuses to overwrite existing files.
+
 #### Export tasks to a spreadsheet
 
 In **Open tasks only**, choose **Download tasks (.csv)** to get one row per visible task. For example, select **Billing** and **Follow up** to prepare a list for a finance meeting. The first column contains the full task instructions. The other columns give the platform, area, status and any guidance warning.

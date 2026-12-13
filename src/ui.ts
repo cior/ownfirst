@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareAuditRows, comparisonCsv, comparisonLines } from './compare.js';
 import { platformLabel } from './snapshot.js';
-import { statusReport } from './status.js';
+import { checkedTasks, statusReport } from './status.js';
 import { mergeDecision } from './merge.js';
 import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, selectFollowUps, followUpQuestions, planRecheck, html } from './core.js';
 
@@ -267,6 +267,7 @@ export function buildUi(platforms: Platform[]): string {
 const statuses = ${JSON.stringify(statuses)}; const readCsv = ${readCsv.toString()}; const readAuditCsv = ${readAuditCsv.toString()};
 const platformLabel = ${platformLabel.toString()};
 const statusReport = ${statusReport.toString()};
+const checkedTasks = ${checkedTasks.toString()};
 const compareAuditRows = ${compareAuditRows.toString()};
 const comparisonCsv = ${comparisonCsv.toString()};
 const comparisonLines = ${comparisonLines.toString()};

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,selectFollowUps,followUpQuestions,auditItems,planRecheck } from './core.js';
-import { readAuditFile, selectAuditRows, writeAuditFile } from './snapshot.js';
-import { statusReport } from './status.js';
+import { platformLabel, readAuditFile, readSmallFile, selectAuditRows, writeAuditFile } from './snapshot.js';
+import { checkedTasks, statusReport } from './status.js';
 import { compareAudits } from './compare.js';
 import { mergeAudits } from './merge.js';
 import { buildUi } from './ui.js';
@@ -15,6 +15,8 @@ ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--tasks | --matrix] [--format md|json|csv] [--fail-on-open]
   With --tasks, use --task-status pending|follow-up to list one mark. CSV status reports require --matrix or --tasks.
+ownfirst complete --current FILE --from FILE [--platforms ga4,gtm] [--area AREA] [--task-status pending|follow-up] [--out FILE]
+  Preview checked Markdown tasks as Reviewed. Use --out to save a new full audit CSV.
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--since FILE | --reminders FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
 ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json|csv] [${comparisonFlags.join(' | ')}]
@@ -45,6 +47,7 @@ async function main(args:string[]):Promise<number>{
    ui: ['--out'],
    audit: ['--format', '--platforms'],
    status: ['--current', '--platforms', '--area', '--tasks', '--task-status', '--matrix', '--format', '--fail-on-open'],
+   complete: ['--current', '--from', '--platforms', '--area', '--task-status', '--out'],
    recheck: ['--current', '--platforms', '--area', '--include-na', '--out'],
    questions: ['--current', '--since', '--reminders', '--platforms', '--area'],
    compare: ['--earlier', '--current', '--platforms', '--area', '--format', ...comparisonFlags],
@@ -77,19 +80,29 @@ async function main(args:string[]):Promise<number>{
    if (!match) throw new Error(`Choose an area from ${auditItems.map(item => item.area).join(', ')}`);
    area = match.area;
  }
- if (command === 'questions' || command === 'recheck' || command === 'status') {
+ if (command === 'questions' || command === 'recheck' || command === 'status' || command === 'complete') {
    const rows = readAuditFile(requireString('--current'), 'current', ps.flatMap(platformAudit));
    const selected = '--platforms' in flags ? selectAuditRows(rows, selectPlatforms().map(p => p.name)) : rows;
-   if (command === 'status') {
+   if (command === 'status' || command === 'complete') {
      const format = flags['--format'] ?? 'md';
      if (format !== 'md' && format !== 'json' && format !== 'csv') throw new Error('status format must be md, json, or csv');
      if (flags['--tasks'] && flags['--matrix']) throw new Error('Choose either --tasks or --matrix');
-     const view = flags['--matrix'] ? 'matrix' : flags['--tasks'] ? 'tasks' : 'summary';
+     const view = flags['--matrix'] ? 'matrix' : flags['--tasks'] || command === 'complete' ? 'tasks' : 'summary';
      const mark = flags['--task-status'];
      if (mark && view !== 'tasks') throw new Error('--task-status requires --tasks');
      if (mark && mark !== 'pending' && mark !== 'follow-up') throw new Error('Choose pending or follow-up for --task-status');
      const taskStatus = mark === 'pending' ? 'Pending' : mark === 'follow-up' ? 'Follow up' : '';
      const report = statusReport(selected, format, area, selected.length < rows.length, view, taskStatus);
+     if (command === 'complete') {
+       const checked = checkedTasks(report, readSmallFile(requireString('--from'), 'Markdown task'));
+       const changes = rows.filter(row => checked.has(row)).map(row =>
+         `- ${platformLabel(row)} — ${row.area}: ${row.status} → Reviewed`);
+       const output = '--out' in flags ? requireString('--out') : undefined;
+       if (output) writeAuditFile(output, auditCsv(rows.map(row => checked.has(row) ? {...row, status: 'Reviewed'} : row)));
+       console.log([output ? 'Wrote full audit CSV.' : 'Preview only. Use --out to save a new CSV.',
+         `Checks moving to Reviewed: ${changes.length}`, ...changes].join('\n'));
+       return 0;
+     }
      process.stdout.write(report.text);
      return flags['--fail-on-open'] && report.open > 0 ? 1 : 0;
    }

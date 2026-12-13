@@ -3290,6 +3290,65 @@ test('reviewing selected tasks updates only matching audit rows and undoes mixed
   assert.equal(await downloadAudit(window, get), marked(...after));
 });
 
+test('complete previews checked Markdown and saves only those changes in a new full CSV', t => {
+  const {current, output, marked} = mergeFiles(t);
+  const file = path.join(path.dirname(current), 'tasks.md');
+  const original = marked('N/A', 'Follow up', 'Reviewed');
+  fs.writeFileSync(current, original);
+  const filters = ['--area', 'billing', '--platforms', 'hosting,ga4'];
+  const report = run('status', '--current', current, '--tasks', ...filters);
+  assert.equal(report.status, 0, report.stderr);
+  const markdown = report.stdout.replace('[ ]', '[x]').replace('[ ]', '[X]').replaceAll('\n', '\r\n');
+  fs.writeFileSync(file, markdown);
+  const args = ['complete', '--current', current, '--from', file, ...filters];
+  const preview = run(...args);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Preview only[\s\S]*Checks moving to Reviewed: 2/);
+  assert.match(preview.stdout, /Google Analytics 4 — Billing: Follow up → Reviewed/);
+  assert.match(preview.stdout, /Hosting \(Unverified guidance\) — Billing: Pending → Reviewed/);
+  assert.doesNotMatch(preview.stdout, /tasks\.md|sample-after|Ownership/);
+  assert.deepEqual(fs.readdirSync(path.dirname(current)).sort(), ['sample-after.csv', 'tasks.md']);
+  const save = run(...args, '--out', output);
+  assert.equal(save.status, 0, save.stderr);
+  assert.equal(fs.readFileSync(output, 'utf8'), marked('N/A', 'Reviewed', 'Reviewed', ...Array(4).fill('Pending'), 'Reviewed'));
+  assert.equal(run(...args, '--out', current).status, 2);
+  assert.equal(fs.readFileSync(current, 'utf8'), original);
+  assert.equal(fs.readFileSync(file, 'utf8'), markdown);
+});
+
+test('complete accepts task lines and filtered reports while rejecting stale or mixed lists in full', t => {
+  const {current, output, marked} = mergeFiles(t);
+  const file = path.join(path.dirname(current), 'tasks.md');
+  fs.writeFileSync(current, marked('Follow up', 'Follow up'));
+  const filters = ['--platforms', 'ga4', '--task-status', 'follow-up'];
+  const args = ['complete', '--current', current, '--from', file, ...filters];
+  const report = run('status', '--current', current, '--tasks', ...filters);
+  const checked = report.stdout.replace('[ ]', '[x]');
+  const [first, second] = checked.trim().split('\n').slice(-2);
+  fs.writeFileSync(file, checked);
+  assert.match(run(...args).stdout, /Checks moving to Reviewed: 1/);
+  assert.equal(run('complete', '--current', current, '--from', file).status, 2);
+  const other = run('status', '--current', current, '--tasks').stdout.trim().split('\n').at(-1);
+  for (const invalid of [first, first.replace('[x]', '[ ]'), second.replace('Follow up', 'Pending'),
+    other, 'unrelated note', second.slice(0, -1)]) {
+    fs.writeFileSync(file, '\n' + checked + invalid);
+    const result = run(...args, '--out', output);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, new RegExp('Line ' + (checked.split('\n').length + 1) + ' is repeated'));
+    assert.doesNotMatch(result.stderr, /unrelated note|tasks\.md/);
+    assert.ok(!fs.existsSync(output));
+  }
+  fs.writeFileSync(file, second);
+  assert.match(run(...args).stderr, /No tasks marked/);
+  fs.writeFileSync(file, ' '.repeat(128 * 1024 + 1));
+  assert.match(run(...args).stderr, /128 KB/);
+  fs.writeFileSync(file, [second, first].join('\n'));
+  const save = run(...args, '--out', output);
+  assert.equal(save.status, 0, save.stderr);
+  assert.equal(fs.readFileSync(output, 'utf8'), marked('Reviewed', 'Follow up'));
+});
+
 async function taskPasteFixture(t) {
   const {window, get, values, restore} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
   const change = (selector, value) => {

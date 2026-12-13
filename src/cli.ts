@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,newFollowUps,followUpQuestions,auditItems,planRecheck } from './core.js';
+import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,selectFollowUps,followUpQuestions,auditItems,planRecheck } from './core.js';
 import { readAuditFile, selectAuditRows, writeAuditFile } from './snapshot.js';
 import { statusReport } from './status.js';
 import { compareAudits } from './compare.js';
@@ -15,7 +15,7 @@ ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [--fail-on-open]
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
-ownfirst questions --current FILE [--since FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
+ownfirst questions --current FILE [--since FILE | --reminders FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
 ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [${comparisonFlags.join(' | ')}]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
 ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--out FILE]
@@ -45,7 +45,7 @@ async function main(args:string[]):Promise<number>{
    audit: ['--format', '--platforms'],
    status: ['--current', '--platforms', '--area', '--format', '--fail-on-open'],
    recheck: ['--current', '--platforms', '--area', '--include-na', '--out'],
-   questions: ['--current', '--since', '--platforms', '--area'],
+   questions: ['--current', '--since', '--reminders', '--platforms', '--area'],
    compare: ['--earlier', '--current', '--platforms', '--area', '--format', ...comparisonFlags],
    extract: ['--current', '--platforms', '--out'],
    merge: ['--base', '--sent', '--current', '--teammate', '--platforms', '--out'],
@@ -94,9 +94,13 @@ async function main(args:string[]):Promise<number>{
        `Checks moving to Pending: ${changes.length}`, ...changes].join('\n'));
      return 0;
    }
-   const earlier = '--since' in flags ? readAuditFile(requireString('--since'), 'earlier', ps.flatMap(platformAudit)) : undefined;
-   const draft = followUpQuestions(earlier ? newFollowUps(selected, earlier) : selected, area);
+   if ('--since' in flags && '--reminders' in flags) throw new Error('Choose either --since or --reminders');
+   const scope = '--reminders' in flags ? 'reminders' : '--since' in flags ? 'new' : 'all';
+   const earlier = scope === 'all' ? undefined :
+     readAuditFile(requireString(scope === 'new' ? '--since' : '--reminders'), 'earlier', ps.flatMap(platformAudit));
+   const draft = followUpQuestions(selectFollowUps(selected, scope, earlier), area, scope === 'reminders');
    if (draft) console.log(draft);
+   else if (scope === 'reminders') console.error('No checks marked Follow up in both reviews match this selection.');
    else console.error(`No checks ${earlier ? 'newly ' : ''}marked Follow up for the selected platforms${area ? ' in ' + area : ''}.`);
    return 0;
  }

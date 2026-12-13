@@ -8,7 +8,7 @@
   const followUp = document.getElementById('follow-up');
   const followUpDraft = document.getElementById('follow-up-draft');
   const questionPlatforms = document.getElementById('question-platforms');
-  const questionNew = document.getElementById('question-new');
+  const questionScope = document.getElementById('question-scope');
   const questionArea = document.getElementById('question-area');
   const copyQuestions = document.getElementById('copy-follow-up');
   const changes = document.getElementById('changes');
@@ -235,26 +235,27 @@
     followUp.hidden = !auditRows.some(row => row.status === 'Follow up');
     if (followUp.hidden) followUp.open = false;
     const selected = selectedRows(questionPlatforms);
-    const needsComparison = questionNew.checked && !earlierAudit;
-    const rows = questionNew.checked
-      ? (earlierAudit ? newFollowUps(selected, earlierAudit.rows) : [])
-      : selected.filter(row => row.status === 'Follow up');
+    const scope = questionScope.value;
+    const rows = selectFollowUps(selected, scope, earlierAudit?.rows);
     for (const option of questionArea.options) {
       const count = option.value ? rows.filter(row => row.area === option.value).length : rows.length;
       option.textContent = `${option.value || 'All areas'} (${count})`;
     }
-    const draft = followUpQuestions(rows, questionArea.value);
+    const draft = followUpQuestions(rows, questionArea.value, scope === 'reminders');
     followUpDraft.value = draft;
     followUpDraft.hidden = copyQuestions.disabled = !draft;
     const status = document.getElementById('question-status');
-    if (needsComparison) status.textContent = 'Choose Compare earlier CSV above or turn off the new follow-ups filter.';
+    if (scope !== 'all' && !earlierAudit) status.textContent = 'Choose Compare earlier CSV above or select All current follow-ups.';
     else if (!selected.length) status.textContent = 'Select a platform to draft questions.';
-    else if (questionNew.checked) status.textContent = draft
+    else if (scope === 'reminders') status.textContent = draft
+      ? 'Marked Follow up in both reviews. Check which questions you already sent.'
+      : 'No checks marked Follow up in both reviews match this selection.';
+    else if (scope === 'new') status.textContent = draft
       ? 'Checks on added platforms count as new. Earlier follow-ups are omitted.'
       : 'No new follow-ups match this selection.';
     else status.textContent = draft ? '' : 'No follow-ups match this selection.';
   }
-  for (const picker of [questionPlatforms, questionArea, questionNew]) {
+  for (const picker of [questionPlatforms, questionArea, questionScope]) {
     picker.addEventListener('change', () => {
       actionStatus.textContent = '';
       updateFollowUp();
@@ -710,7 +711,7 @@
     followUp.open = false;
     questionPlatforms.replaceChildren();
     questionArea.value = '';
-    questionNew.checked = false;
+    questionScope.value = 'all';
     recheck.open = false;
     recheckPlatforms.replaceChildren();
     recheckArea.value = '';

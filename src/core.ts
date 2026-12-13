@@ -66,13 +66,18 @@ export function planRecheck(rows: AuditRow[], selected: AuditRow[], area: string
   return {marks, changes};
 }
 
-export function newFollowUps(current: AuditRow[], earlier: AuditRow[]): AuditRow[] {
-  const flagged = earlier.filter(row => row.status === 'Follow up');
-  return current.filter(row => row.status === 'Follow up' &&
-    !flagged.some(previous => previous.platform === row.platform && previous.area === row.area));
+export function selectFollowUps(current: AuditRow[], scope: 'all' | 'new' | 'reminders', earlier?: AuditRow[]): AuditRow[] {
+  const flagged = current.filter(row => row.status === 'Follow up');
+  if (scope === 'all') return flagged;
+  if (!earlier) return [];
+  return flagged.filter(row => {
+    const repeated = earlier.some(previous => previous.status === 'Follow up' &&
+      previous.platform === row.platform && previous.area === row.area);
+    return scope === 'reminders' ? repeated : !repeated;
+  });
 }
 
-export function followUpQuestions(rows: AuditRow[], areaFilter = ''): string {
+export function followUpQuestions(rows: AuditRow[], areaFilter = '', reminder = false): string {
   const flagged = rows.filter(row => row.status === 'Follow up' && (!areaFilter || row.area === areaFilter));
   if (!flagged.length) return '';
   const questions: Record<string, string> = {
@@ -83,7 +88,9 @@ export function followUpQuestions(rows: AuditRow[], areaFilter = ''): string {
     Offboarding: 'Who will remove our access and check that your team can still sign in?',
     Evidence: 'Who reviewed this, when did they review it, and who will handle any next steps?'
   };
-  const lines = ['Could you help us confirm the following items for each platform listed?', ''];
+  const lines = [reminder
+    ? 'These questions are still open in our review. Could you share an update?'
+    : 'Could you help us confirm the following items for each platform listed?', ''];
   for (const {area} of auditItems) {
     const names = flagged.filter(row => row.area === area).map(row => row.platform);
     if (names.length) lines.push(`- ${names.join(', ')} — ${questions[area]}`);

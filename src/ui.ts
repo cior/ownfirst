@@ -5,7 +5,7 @@ import { compareAuditRows, comparisonLines } from './compare.js';
 import { platformLabel } from './snapshot.js';
 import { statusReport } from './status.js';
 import { mergeDecision } from './merge.js';
-import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, newFollowUps, followUpQuestions, planRecheck, html } from './core.js';
+import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, selectFollowUps, followUpQuestions, planRecheck, html } from './core.js';
 
 const assets = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 /** Produce a fully offline document. Data is encoded for safe embedding in a script element. */
@@ -130,7 +130,14 @@ export function buildUi(platforms: Platform[]): string {
 <label for="question-area">Questions about</label>
 <select id="question-area"><option value="">All areas</option></select>
 </div>
-<label class="audit-note"><input type="checkbox" id="question-new"> Only checks newly marked Follow up since the earlier CSV</label>
+<div class="area-picker">
+<label for="question-scope">Include follow-ups</label>
+<select id="question-scope">
+<option value="all">All current follow-ups</option>
+<option value="new">New since earlier CSV</option>
+<option value="reminders">In both reviews (reminders)</option>
+</select>
+</div>
 <p class="audit-note" id="question-status" role="status"></p>
 <textarea id="follow-up-draft" readonly aria-label="Client follow-up draft"></textarea>
 <button type="button" class="text-button" id="copy-follow-up">Copy questions</button>
@@ -198,7 +205,7 @@ const statusReport = ${statusReport.toString()};
 const compareAuditRows = ${compareAuditRows.toString()};
 const comparisonLines = ${comparisonLines.toString()};
 const mergeDecision = ${mergeDecision.toString()};
-const newFollowUps = ${newFollowUps.toString()};
+const selectFollowUps = ${selectFollowUps.toString()};
 const followUpQuestions = ${followUpQuestions.toString()};
 const planRecheck = ${planRecheck.toString()};
 const guide = ${guide.toString()}; const clientMessage = ${clientMessage.toString()}; const html = ${html.toString()};\n${js}</script></body></html>`;

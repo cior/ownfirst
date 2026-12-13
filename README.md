@@ -204,7 +204,7 @@ The command validates the entire CSV before drafting. An invalid file, unknown a
 
 ### Ask only about new follow-ups
 
-Suppose you already asked about Analytics billing and just flagged Hosting billing. Choose **Compare earlier CSV** and load the audit you saved when you prepared the first draft. Under **Client follow-up questions**, select **Only checks newly marked Follow up since the earlier CSV**. The billing question now names only Hosting.
+Suppose you already asked about Analytics billing and just flagged Hosting billing. Choose **Compare earlier CSV** and load the audit you saved when you prepared the first draft. Under **Client follow-up questions**, set **Include follow-ups** to **New since earlier CSV**. The billing question now names only Hosting.
 
 ```sh
 node dist/cli.js questions --current march.csv --since january.csv --area billing
@@ -212,7 +212,15 @@ node dist/cli.js questions --current march.csv --since january.csv --area billin
 
 Both versions omit a question for a platform if that same area was already marked **Follow up** in the earlier CSV. Follow-ups on added platforms count as new. You can still narrow the draft by platform or area. Check that both files belong to the same client. The comparison uses saved marks and cannot tell which questions you sent.
 
-If you clear the comparison or load an invalid earlier CSV with this filter on, copying stays disabled until you load a valid comparison or turn the filter off.
+### Draft a reminder
+
+For the same example, choose **In both reviews (reminders)** to ask for an update on Analytics billing alone. A reminder includes a question only when the same platform and area are marked **Follow up** in both reviews. A previous **Pending** mark doesn’t qualify. Check your correspondence before sharing the draft.
+
+```sh
+node dist/cli.js questions --current march.csv --reminders january.csv --area billing
+```
+
+Choose either `--reminders` or `--since`. Both work with `--platforms` and `--area`. In the builder, clearing the comparison or loading an invalid earlier CSV disables copying for both filters until you load a valid comparison or choose **All current follow-ups**.
 
 ## Share what changed since the last review
 

@@ -159,9 +159,9 @@ export function buildUi(platforms: Platform[]): string {
 <div class="actions">
 <button type="button" class="text-button" id="copy-report">Copy report</button>
 <button type="button" class="text-button" id="download-report">Download report (.md)</button>
-<button type="button" class="text-button" id="download-report-csv" aria-describedby="report-csv-help" hidden disabled>Download table (.csv)</button>
+<button type="button" class="text-button" id="download-report-csv" aria-describedby="report-csv-help" hidden disabled>Download summary (.csv)</button>
 </div>
-<p class="audit-note" id="report-csv-help" hidden>This CSV includes only the report shown. To resume later, use Download audit CSV above.</p>
+<p class="audit-note" id="report-csv-help" hidden>The summary CSV gives counts by platform. Each CSV uses the current report filters. To resume later, use Download audit CSV above.</p>
 </details>
 <details id="recheck">
 <summary>Start a repeat review</summary>

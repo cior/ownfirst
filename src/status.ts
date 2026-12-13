@@ -65,7 +65,6 @@ export function statusReport(
   audit: AuditRow[], format: 'md' | 'json' | 'csv', areaFilter = '', partial = false,
   view: 'summary' | 'tasks' | 'matrix' = 'summary', taskStatus: '' | 'Pending' | 'Follow up' = ''
 ) {
-  if (format === 'csv' && view === 'summary') throw new Error('Use --matrix or --tasks for CSV status reports.');
   function spreadsheet(table: string[][]) {
     return table.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
   }
@@ -119,6 +118,17 @@ export function statusReport(
 
   const platforms = [...groups.values()];
   const open = totals.pending + totals.followUp;
+  if (format === 'csv' && view === 'summary') {
+    const scopeLabel = partial ? 'Selected platforms only' : 'All platforms';
+    return {open, text: spreadsheet([
+      ['Platform', 'Area', 'Open', 'Follow up', 'Pending', 'Reviewed', 'N/A', 'Warning', 'Scope'],
+      ...platforms.map(({platform, unverified, followUp, pending, reviewed, notApplicable}) => [
+        platform, areaFilter || 'All areas', String(followUp.length + pending.length),
+        String(followUp.length), String(pending.length), String(reviewed), String(notApplicable),
+        unverified ? 'Unverified guidance' : '', scopeLabel
+      ])
+    ])};
+  }
   const matrix = view === 'matrix' ? {
     areas: [...new Set(rows.map(row => row.area))],
     platforms: platforms.map(({platform, unverified}) => ({

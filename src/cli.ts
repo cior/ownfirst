@@ -14,7 +14,8 @@ ownfirst message --platforms ga4,gtm --client NAME --agency NAME
 ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--tasks | --matrix] [--format md|json|csv] [--fail-on-open]
-  With --tasks, use --task-status pending|follow-up to list one mark. CSV status reports require --matrix or --tasks.
+  CSV summarizes counts by platform unless you choose --matrix or --tasks.
+  With --tasks, use --task-status pending|follow-up to list one mark.
 ownfirst complete --current FILE (--from FILE | --from-csv FILE) [--platforms ga4,gtm] [--area AREA] [--task-status pending|follow-up] [--out FILE]
   Preview checked Markdown tasks or task CSV rows with x in a sixth column named Done. Use --out to save a new full audit CSV.
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]

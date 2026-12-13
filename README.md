@@ -356,6 +356,17 @@ Choose **All areas** for a breakdown of open topics and totals by selected platf
 
 Choose **Copy report** or **Download report (.md)** to share the Markdown. To resume your work later, save a separate copy with **Download audit CSV**. Sharing a report leaves unsaved marks in the page.
 
+### Sort platforms by open work
+
+In **Status summary**, choose **Download summary (.csv)**. Sort the **Open** column from largest to smallest to see where the most work remains. Each platform gets one row, including platforms with zero open checks. **Open** adds **Follow up** and **Pending**. **Reviewed** and **N/A** have separate counts.
+
+```sh
+node dist/cli.js status --current march.csv --format csv
+node dist/cli.js status --current march.csv --platforms ga4,hosting --area billing --format csv
+```
+
+Each row records the area, whether you included all platforms, and any guidance warning. For a single area like Billing, each platform contributes one check. The summary omits check instructions and can’t restore a review. Use **Download audit CSV** to keep the full set of marks.
+
 ### Compare platforms side by side
 
 In **Share audit status**, set **Report type** to **Side-by-side table**. Each row shows one area across the selected platforms. For example, you can see which billing checks need a reply without opening each platform. Scroll horizontally to see more columns. The area labels stay in view.
@@ -493,7 +504,7 @@ Here’s an example with two open Analytics checks.
 > - Pending: Access
 > - Reviewed: 3 · N/A: 1
 
-JSON includes the open count, totals for all four marks and a breakdown by platform. Both formats omit the filename and leave the CSV unchanged. A count of zero open checks describes the saved marks only. It cannot confirm live account access.
+JSON includes the open count, totals for all four marks and a breakdown by platform. All formats omit the filename and leave the input CSV unchanged. A count of zero open checks describes the saved marks only. It cannot confirm live account access.
 
 Use `--area` with `ownership`, `billing`, `access`, `security`, `offboarding` or `evidence` to report on one topic. JSON includes an `area` field when you specify one.
 

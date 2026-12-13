@@ -338,9 +338,9 @@
     const report = selectedReport('md');
     const message = report ? report.emptyMessage || '' : 'Select a platform to share a report.';
     reportText.hidden = copyReport.disabled = downloadReport.disabled = Boolean(message);
-    const tasks = reportView.value === 'tasks';
-    downloadReportCsv.textContent = tasks ? 'Download tasks (.csv)' : 'Download table (.csv)';
-    downloadReportCsv.hidden = downloadReportCsv.disabled = Boolean(message) || reportView.value === 'summary';
+    const label = {summary: 'summary', tasks: 'tasks', matrix: 'table'}[reportView.value];
+    downloadReportCsv.textContent = `Download ${label} (.csv)`;
+    downloadReportCsv.hidden = downloadReportCsv.disabled = Boolean(message);
     document.getElementById('report-csv-help').hidden = downloadReportCsv.hidden;
     document.getElementById('report-status').textContent = message;
     showTaskReview(report?.tasks);

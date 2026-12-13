@@ -418,9 +418,10 @@ test('status distinguishes input errors from open checks without partial output 
     csv.trimEnd().split('\r\n').slice(0, -1).join('\n'), 'x'.repeat(128 * 1024 + 1)]) {
     fs.writeFileSync(current, bad);
     rejects(status('--format', 'json'));
+    rejects(status('--format', 'csv'));
   }
   fs.writeFileSync(current, csv);
-  rejects(status('--format', 'csv'));
+  rejects(status('--format', 'xml'));
   rejects(status('--fail-on-open'));
   rejects(run('status'));
   rejects(run('audit', '--fail-on-open'));
@@ -3637,6 +3638,38 @@ test('task CSV quotes spreadsheet cells and protects formula-like instructions',
   assert.equal(report.text.split('\r\n')[1], `"'=Demo, ""B""","Demo ""A""","Billing","Pending",""`);
 });
 
+test('summary CSV counts each mark by platform and keeps closed rows and filter context', t => {
+  const {current, marked} = mergeFiles(t);
+  const input = marked('Reviewed', 'Follow up', 'N/A', 'Follow up', 'Pending', 'Pending',
+    'Reviewed', 'N/A', 'Reviewed', 'Reviewed', 'Reviewed', 'Reviewed');
+  fs.writeFileSync(current, input);
+  const csv = (...args) => run('status', '--current', current, '--format', 'csv', '--fail-on-open', ...args);
+  const header = '"Platform","Area","Open","Follow up","Pending","Reviewed","N/A","Warning","Scope"\r\n';
+  const all = csv('--platforms', 'hosting,ga4');
+  assert.equal(all.status, 1, all.stderr);
+  assert.equal(all.stdout, header +
+    '"Hosting","All areas","0","0","0","5","1","Unverified guidance","All platforms"\r\n' +
+    '"Google Analytics 4","All areas","4","2","2","1","1","","All platforms"\r\n');
+  const selected = () => csv('--platforms', 'hosting', '--area', 'billing');
+  const billing = selected();
+  assert.equal(billing.status, 0, billing.stderr);
+  assert.equal(billing.stdout, header +
+    '"Hosting","Billing","0","0","0","0","1","Unverified guidance","Selected platforms only"\r\n');
+  assert.equal(fs.readFileSync(current, 'utf8'), input);
+  for (const invalid of [input.replace('"Follow up"', '"Invalid"'), all.stdout]) {
+    fs.writeFileSync(current, invalid);
+    const result = selected();
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+  }
+});
+
+test('summary CSV escapes spreadsheet labels and omits instructions', () => {
+  const row = {platform: '=Demo, "A"', unverified: false, area: 'Billing', check: 'Demo task', status: 'Pending'};
+  const report = statusReport([row], 'csv');
+  assert.equal(report.text.split('\r\n')[1], `"'=Demo, ""A""","All areas","1","0","1","0","0","","All platforms"`);
+});
+
 test('matrix CSV keeps column order and warnings, and validates excluded checks before export', t => {
   const {current, marked} = mergeFiles(t);
   const [header, ...rows] = marked('Reviewed', 'Follow up', 'Pending', 'Pending', 'Pending', 'Pending',
@@ -3660,19 +3693,45 @@ test('matrix CSV keeps column order and warnings, and validates excluded checks 
   assert.equal(billing.status, 0, billing.stderr);
   assert.equal(billing.stdout, '"Area (selected platforms only)","Hosting (Unverified guidance)"\r\n"Billing","N/A"\r\n');
   assert.equal(fs.readFileSync(current, 'utf8'), input);
-  const summary = csv();
-  assert.match(summary.stderr, /Use --matrix or --tasks/);
   fs.writeFileSync(current, input.replace('"Reviewed"', '"Invalid"'));
-  for (const invalid of [summary, selected()]) {
-    assert.equal(invalid.status, 2);
-    assert.equal(invalid.stdout, '');
-  }
+  const invalid = selected();
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
 });
 
 test('matrix CSV quotes raw spreadsheet headers without Markdown escapes', () => {
   const row = {platform: '=Demo, "A_B"', unverified: false, area: 'Billing', check: 'Demo', status: 'Reviewed'};
   const report = statusReport([row], 'csv', '', false, 'matrix');
   assert.equal(report.text, `"Area","'=Demo, ""A_B"""\r\n"Billing","Reviewed"\r\n`);
+});
+
+test('offline summary CSV matches the CLI for unsaved marks, filters and undo', async t => {
+  const {current, marked} = mergeFiles(t);
+  const {window, get} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
+  const change = (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new window.Event('change', {bubbles: true}));
+  };
+  const button = get('#download-report-csv');
+  get('#report').open = true;
+  assert.ok(!button.hidden && !button.disabled && !get('#report-csv-help').hidden);
+  assert.equal(button.textContent, 'Download summary (.csv)');
+  const csv = (...args) => run('status', '--current', current, '--format', 'csv', ...args).stdout;
+  fs.writeFileSync(current, marked());
+  assert.equal(await downloadAudit(window, get, '#download-report-csv', 'ownfirst-status.csv'), csv());
+  change(get('#audit-platforms select'), 'Follow up');
+  change(get('#report-area'), 'Ownership');
+  get('#report-platforms input[value=hosting]').click();
+  fs.writeFileSync(current, marked('Follow up'));
+  const download = () => downloadAudit(window, get, '#download-report-csv', 'ownfirst-status-selected-ownership.csv');
+  const expected = csv('--area', 'ownership', '--platforms', 'ga4');
+  assert.equal(await download(), expected);
+  assert.match(get('#save-status').textContent, /1 unsaved change/);
+  get('#undo-audit').click();
+  fs.writeFileSync(current, marked());
+  assert.equal(await download(), csv('--area', 'ownership', '--platforms', 'ga4'));
+  get('#report-platforms input[value=ga4]').click();
+  assert.ok(button.hidden && button.disabled && get('#report-csv-help').hidden);
 });
 
 test('offline table CSV matches the CLI through edits and undo without saving the full audit', async t => {
@@ -3683,7 +3742,6 @@ test('offline table CSV matches the CLI through edits and undo without saving th
     field.dispatchEvent(new window.Event('change', {bubbles: true}));
   };
   const button = get('#download-report-csv');
-  assert.ok(button.hidden && button.disabled);
   get('#report').open = true;
   change(get('#report-view'), 'matrix');
   assert.ok(!button.hidden && !button.disabled && !get('#report-csv-help').hidden);
@@ -3709,7 +3767,8 @@ test('offline table CSV matches the CLI through edits and undo without saving th
   assert.ok(!button.hidden && !button.disabled);
   assert.equal(button.textContent, 'Download tasks (.csv)');
   change(get('#report-view'), 'summary');
-  assert.ok(button.hidden && button.disabled && get('#report-csv-help').hidden);
+  assert.ok(!button.hidden && !button.disabled && !get('#report-csv-help').hidden);
+  assert.equal(button.textContent, 'Download summary (.csv)');
 });
 
 test('offline task CSV follows report filters, live marks and undo without saving edits', async t => {

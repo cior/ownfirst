@@ -271,12 +271,13 @@
       panel.hidden = !checks.length;
       if (!checks.length) panel.open = false;
       list.value = checks.length
-        ? [title + ' (earlier CSV → current review)', ...scope, ...openCheckLines(checks, comparisonLabel)].join('\n')
+        ? [title + ' (earlier CSV → current review)', ...scope, ...comparisonLines(checks, comparisonLabel)].join('\n')
         : '';
     };
   }
   const updateStillOpen = comparisonList('still-open');
   const updateReopened = comparisonList('reopened');
+  const updateClosed = comparisonList('closed');
 
   function startComparison(name, rows) {
     const ids = new Set([...auditRows, ...rows].map(row => row.platformId));
@@ -312,10 +313,11 @@
       changes.hidden = copyChanges.hidden = true;
       updateStillOpen();
       updateReopened();
+      updateClosed();
       return;
     }
     const names = DATA.platforms.filter(p => ids.has(p.id)).map(p => p.name);
-    const {comparedChecks, selectedPlatformsOnly, added, removed, changes: edits, stillOpen, reopened} =
+    const {comparedChecks, selectedPlatformsOnly, added, removed, changes: edits, stillOpen, reopened, closed, closedTotals} =
       compareAuditRows(earlierAudit.rows, auditRows, names, comparisonArea.value);
     const scope = selectedPlatformsOnly ? ['Selected platforms only.'] : [];
     if (comparisonArea.value) scope.push(`Area: ${comparisonArea.value}`);
@@ -326,6 +328,9 @@
     if (comparedChecks) summary.textContent += ` · ${stillOpen.length} open in both reviews · ${reopened.length} reopened`;
     updateStillOpen(stillOpen, scope);
     updateReopened(reopened, scope);
+    const outcomes = `${closedTotals.reviewed} Reviewed · ${closedTotals.notApplicable} N/A`;
+    if (closed.length) summary.textContent += ` · ${closed.length} closed (${outcomes})`;
+    updateClosed(closed, [...scope, outcomes]);
     const lines = [];
     if (added.length || removed.length) {
       lines.push(count);

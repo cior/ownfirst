@@ -6,6 +6,8 @@ import { statusReport } from './status.js';
 import { compareAudits } from './compare.js';
 import { mergeAudits } from './merge.js';
 import { buildUi } from './ui.js';
+const comparisonFilters = {'--still-open': 'stillOpen', '--reopened': 'reopened', '--closed': 'closed'} as const;
+const comparisonFlags = Object.keys(comparisonFilters) as (keyof typeof comparisonFilters)[];
 const help=`ownfirst list
 ownfirst generate --platforms ga4,gtm --client NAME --agency NAME --format md|html --out FILE
 ownfirst message --platforms ga4,gtm --client NAME --agency NAME
@@ -14,7 +16,7 @@ ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [--fail-on-open]
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--since FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
-ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [--still-open | --reopened]
+ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [${comparisonFlags.join(' | ')}]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
 ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--out FILE]
 ownfirst merge --sent FILE --current FILE --teammate FILE --platforms ga4,gtm [--out FILE]
@@ -27,7 +29,7 @@ async function main(args:string[]):Promise<number>{
  for (let i = 0; i < rest.length; i++) {
    const key = rest[i]!;
    if (!key.startsWith('--') || Object.hasOwn(flags, key)) throw new Error(`Unexpected or repeated argument: ${key}`);
-   if (['--check-links', '--fail-on-open', '--still-open', '--reopened', '--include-na'].includes(key)) {
+   if (['--check-links', '--fail-on-open', ...comparisonFlags, '--include-na'].includes(key)) {
      flags[key] = true;
      continue;
    }
@@ -44,7 +46,7 @@ async function main(args:string[]):Promise<number>{
    status: ['--current', '--platforms', '--area', '--format', '--fail-on-open'],
    recheck: ['--current', '--platforms', '--area', '--include-na', '--out'],
    questions: ['--current', '--since', '--platforms', '--area'],
-   compare: ['--earlier', '--current', '--platforms', '--area', '--format', '--still-open', '--reopened'],
+   compare: ['--earlier', '--current', '--platforms', '--area', '--format', ...comparisonFlags],
    extract: ['--current', '--platforms', '--out'],
    merge: ['--base', '--sent', '--current', '--teammate', '--platforms', '--out'],
    validate: ['--check-links']
@@ -101,8 +103,9 @@ async function main(args:string[]):Promise<number>{
  if (command === 'compare') {
    const format = flags['--format'] ?? 'md';
    if (format !== 'md' && format !== 'json') throw new Error('compare format must be md or json');
-   if (flags['--still-open'] && flags['--reopened']) throw new Error('Choose either --still-open or --reopened');
-   const filter = flags['--reopened'] ? 'reopened' : flags['--still-open'] ? 'stillOpen' : undefined;
+   const selected = comparisonFlags.filter(key => flags[key]);
+   if (selected.length > 1) throw new Error(`Choose only one of ${comparisonFlags.join(', ')}`);
+   const filter = selected[0] && comparisonFilters[selected[0]];
    process.stdout.write(compareAudits(requireString('--earlier'), requireString('--current'),
      ps.flatMap(platformAudit), format, filter, '--platforms' in flags ? selectPlatforms().map(p => p.name) : undefined, area));
    return 0;

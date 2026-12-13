@@ -421,7 +421,7 @@ test('CLI comparison separates platform changes from shared checks and matches s
   assert.equal(fs.readFileSync(current, 'utf8'), after);
 });
 
-test('compare --platforms limits all three reports and allows platforms from either review', t => {
+test('compare --platforms limits comparison reports and allows platforms from either review', t => {
   const {earlier, current, compare} = comparisonFiles(t);
   const platforms = loadPlatforms();
   const csv = ids => audit('csv', platforms.filter(p => ids.includes(p.id)));
@@ -592,6 +592,37 @@ test('compare --reopened isolates all four transitions on shared platforms', t =
   assert.match(compare('--reopened').stdout, /No platforms in common/);
 });
 
+test('compare --closed counts Reviewed and N/A separately for previously open shared checks', t => {
+  const {earlier, current, compare} = comparisonFiles(t);
+  const before = ['Pending', 'Follow up', 'Pending', 'Follow up', 'Reviewed', 'Follow up'];
+  const after = ['Reviewed', 'Reviewed', 'N/A', 'N/A', 'N/A', 'Pending'];
+  fs.writeFileSync(earlier, sortedHostingCsv('ga4', before));
+  fs.writeFileSync(current, sortedHostingCsv('gtm', after).replaceAll('"Pending",""', '"Reviewed",""'));
+  const md = compare('--closed');
+  assert.equal(md.status, 0, md.stderr);
+  assert.match(md.stdout, /4 of 6 shared checks closed\.\n2 Reviewed · 2 N\/A/);
+  assert.match(md.stdout, /Hosting \(Unverified guidance\) — Billing: Follow up → Reviewed/);
+  assert.doesNotMatch(md.stdout, /Google|sample-|\.csv|Offboarding|Evidence/);
+  const report = (...args) => JSON.parse(compare('--closed', '--format', 'json', ...args).stdout);
+  const closed = ['Ownership', 'Billing', 'Access', 'Security'].map((area, index) => ({
+    platform: 'Hosting', area, from: before[index], to: after[index], unverified: true
+  }));
+  assert.deepEqual(report(), {
+    version: 1, comparedChecks: 6, totals: {reviewed: 2, notApplicable: 2}, closed
+  });
+  assert.deepEqual(report('--platforms', 'hosting', '--area', 'access'), {
+    version: 1, area: 'Access', selectedPlatformsOnly: true, comparedChecks: 1,
+    totals: {reviewed: 0, notApplicable: 1}, closed: [closed[2]]
+  });
+  assert.match(compare('--closed', '--area', 'offboarding').stdout, /0 of 1 shared check closed/);
+  assert.match(compare('--closed', '--platforms', 'ga4,gtm').stdout, /No platforms in common/);
+  for (const other of ['--still-open', '--reopened']) {
+    const conflict = compare('--closed', other);
+    assert.equal(conflict.status, 2);
+    assert.equal(conflict.stdout, '');
+  }
+});
+
 test('CLI rejects incomplete or invalid comparisons without printing filenames, cells or partial reports', t => {
   const {earlier, current, compare} = comparisonFiles(t);
   const valid = audit('csv', loadPlatforms().filter(p => p.id === 'hosting'));
@@ -616,6 +647,7 @@ test('CLI rejects incomplete or invalid comparisons without printing filenames, 
   rejects(compare());
   rejects(compare('--still-open', '--format', 'json'));
   rejects(compare('--reopened', '--format', 'json'));
+  rejects(compare('--closed', '--format', 'json'));
   rejects(run('status', '--current', current, '--still-open'));
   rejects(compare('--format', 'csv'));
   rejects(run('compare', '--current', current));
@@ -1831,6 +1863,47 @@ test('reopened checks copy separately and follow edits, undo and comparison rese
   assert.equal(list.value, '');
   await compare(earlier);
   await compare(earlier.replace('N/A', 'Invalid'));
+  assert.ok(panel.hidden);
+  assert.equal(list.value, '');
+});
+
+test('offline closed checks update counts and copied text after filtering, edits and undo', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, compare, restore} = await restoreFixture(t, platforms);
+  window.confirm = () => true;
+  const csv = audit('csv', platforms);
+  await restore(csv.replace('Pending', 'Reviewed').replace('"Pending","Unverified guidance"', '"N/A","Unverified guidance"'));
+  await compare(csv.replace('"Pending","Unverified guidance"', '"Follow up","Unverified guidance"'));
+  const panel = get('#closed');
+  const list = get('#closed-list');
+  assert.equal(panel.hidden, false);
+  assert.match(get('#comparison-summary').textContent, /2 closed \(1 Reviewed · 1 N\/A\)/);
+  assert.match(list.value, /Google Analytics 4 — Ownership: Pending → Reviewed/);
+  get('#comparison-platforms input[value=ga4]').click();
+  const area = get('#comparison-area');
+  area.value = 'Ownership';
+  area.dispatchEvent(new window.Event('change'));
+  let copied;
+  Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+  get('#copy-closed').click();
+  assert.equal(copied, [
+    'Newly closed checks (earlier CSV → current review)',
+    'Selected platforms only.', 'Area: Ownership', '0 Reviewed · 1 N/A',
+    '- Hosting (Unverified guidance) — Ownership: Follow up → N/A'
+  ].join('\n'));
+  panel.open = true;
+  const ownership = window.document.querySelectorAll('#audit-platforms select')[6];
+  ownership.value = 'Pending';
+  ownership.dispatchEvent(new window.Event('change'));
+  assert.ok(panel.hidden && !panel.open);
+  assert.equal(list.value, '');
+  get('#undo-audit').click();
+  assert.equal(list.value, copied);
+  get('#comparison-platforms input[value=hosting]').click();
+  assert.equal(list.value, '');
+  get('#comparison-platforms input[value=hosting]').click();
+  assert.equal(list.value, copied);
+  get('#clear-comparison').click();
   assert.ok(panel.hidden);
   assert.equal(list.value, '');
 });

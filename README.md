@@ -228,7 +228,7 @@ Use **Clear comparison** to remove the earlier marks from the preview. Restoring
 
 ### Share changes for selected platforms
 
-If a teammate handles only Hosting, select **Compare earlier CSV** and leave just Hosting checked under **Include in this comparison**. The totals and all three copy buttons now cover only Hosting. The text says **Selected platforms only** when you leave anything out.
+If a teammate handles only Hosting, select **Compare earlier CSV** and leave just Hosting checked under **Include in this comparison**. The totals and all comparison copy buttons now cover only Hosting. The text says **Selected platforms only** when you leave anything out.
 
 You can select platforms from either review. A platform present in only one file appears as an addition or removal and contributes no shared checks. Clear every box to hide the lists. Loading another earlier CSV selects all platforms again. Your audit marks, status report and client questions keep their own settings.
 
@@ -237,11 +237,11 @@ node dist/cli.js compare --earlier january.csv --current march.csv --platforms h
 node dist/cli.js compare --earlier january.csv --current march.csv --platforms hosting,ga4 --reopened --format json
 ```
 
-Use `--platforms` with the full comparison, `--reopened` or `--still-open`. Each ID must appear in at least one file. The CLI validates both complete files before comparing the selected platforms in the order requested. JSON includes `"selectedPlatformsOnly": true` when you omit a platform.
+Use `--platforms` with the full comparison, `--reopened`, `--closed` or `--still-open`. Each ID must appear in at least one file. The CLI validates both complete files before comparing the selected platforms in the order requested. JSON includes `"selectedPlatformsOnly": true` when you omit a platform.
 
 ### Compare one area
 
-For a finance meeting, choose **Compare earlier CSV** and select **Billing** under **Area to compare**. The summary and all three copy buttons now cover billing checks only. You can also narrow the platform list. For example, with two shared platforms, the comparison counts two billing checks instead of twelve checks across all areas.
+For a finance meeting, choose **Compare earlier CSV** and select **Billing** under **Area to compare**. The summary and all comparison copy buttons now cover billing checks only. You can also narrow the platform list. For example, with two shared platforms, the comparison counts two billing checks instead of twelve checks across all areas.
 
 Added and removed platforms still appear in **Copy changes**. They contribute no shared checks. The checklist, status report and client questions keep their own settings. Loading another earlier CSV resets the comparison to **All areas**.
 
@@ -250,7 +250,7 @@ node dist/cli.js compare --earlier january.csv --current march.csv --area billin
 node dist/cli.js compare --earlier january.csv --current march.csv --area billing --platforms ga4,hosting --reopened --format json
 ```
 
-Use `--area` with `ownership`, `billing`, `access`, `security`, `offboarding` or `evidence`. It works with the full comparison, `--still-open` and `--reopened`. Both CSVs must pass validation in every area. JSON includes the selected `area` even when no checks match.
+Use `--area` with `ownership`, `billing`, `access`, `security`, `offboarding` or `evidence`. It works with the full comparison, `--still-open`, `--closed` and `--reopened`. Both CSVs must pass validation in every area. JSON includes the selected `area` even when no checks match.
 
 ### Find checks open in both reviews
 
@@ -278,7 +278,20 @@ node dist/cli.js compare --earlier january.csv --current march.csv --reopened
 node dist/cli.js compare --earlier january.csv --current march.csv --reopened --format json
 ```
 
-JSON includes `comparedChecks` and a `reopened` array with the earlier and current marks. Use `--reopened` and `--still-open` separately.
+JSON includes `comparedChecks` and a `reopened` array with the earlier and current marks.
+
+### Show which open checks closed
+
+Choose **Compare earlier CSV** and expand **Newly closed checks** to see which checks moved from **Pending** or **Follow up** to **Reviewed** or **N/A**. Choose **Copy closed checks** to share the list and separate totals for each outcome. The panel appears only when checks match.
+
+For example, if you reviewed Analytics billing and marked Hosting billing **N/A**, the report shows **1 Reviewed · 1 N/A**. Changing an existing **Reviewed** mark to **N/A** doesn’t count as closing an open check. Only platforms in both reviews count.
+
+```sh
+node dist/cli.js compare --earlier january.csv --current march.csv --closed
+node dist/cli.js compare --earlier january.csv --current march.csv --closed --area billing --format json
+```
+
+JSON includes `comparedChecks`, `totals.reviewed`, `totals.notApplicable` and a `closed` array with both marks for each match. Choose at most one of `--closed`, `--reopened` and `--still-open`.
 
 ## Share audit status
 

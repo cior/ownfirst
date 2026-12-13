@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareAuditRows, openCheckLines } from './compare.js';
+import { compareAuditRows, comparisonLines } from './compare.js';
 import { platformLabel } from './snapshot.js';
 import { statusReport } from './status.js';
 import { mergeDecision } from './merge.js';
@@ -139,13 +139,13 @@ export function buildUi(platforms: Platform[]): string {
 <fieldset id="comparison-selection">
 <legend>Include in this comparison</legend>
 <div id="comparison-platforms" class="platforms"></div>
-<p class="audit-note">Choose which platforms to include in all three comparison lists. Your checklist and client questions stay unchanged.</p>
+<p class="audit-note">Choose which platforms to include in every comparison list. Your checklist and client questions stay unchanged.</p>
 </fieldset>
 <div class="area-picker">
 <label for="comparison-area">Area to compare</label>
 <select id="comparison-area" aria-describedby="comparison-help"><option value="">All areas</option></select>
 </div>
-<p class="audit-note" id="comparison-help">This limits the checks in all three lists. Added and removed platforms still appear in the change list.</p>
+<p class="audit-note" id="comparison-help">This limits the checks in every comparison list. Added and removed platforms still appear in the change list.</p>
 <p class="audit-note" id="comparison-summary" role="status"></p>
 <textarea id="changes" readonly aria-label="Platform and check changes since the earlier CSV"></textarea>
 <div class="actions">
@@ -163,6 +163,12 @@ export function buildUi(platforms: Platform[]): string {
 <p class="audit-note">These checks moved from Reviewed or N/A to Pending or Follow up. A planned repeat review can reopen checks.</p>
 <textarea id="reopened-list" readonly aria-label="Checks reopened since the earlier CSV"></textarea>
 <button type="button" class="text-button" id="copy-reopened">Copy reopened checks</button>
+</details>
+<details id="closed" hidden>
+<summary>Newly closed checks</summary>
+<p class="audit-note">These checks moved from Pending or Follow up to Reviewed or N/A. The totals count each outcome separately.</p>
+<textarea id="closed-list" readonly aria-label="Checks closed since the earlier CSV"></textarea>
+<button type="button" class="text-button" id="copy-closed">Copy closed checks</button>
 </details>
 </div>
 <div class="area-picker">
@@ -190,7 +196,7 @@ const statuses = ${JSON.stringify(statuses)}; const readCsv = ${readCsv.toString
 const platformLabel = ${platformLabel.toString()};
 const statusReport = ${statusReport.toString()};
 const compareAuditRows = ${compareAuditRows.toString()};
-const openCheckLines = ${openCheckLines.toString()};
+const comparisonLines = ${comparisonLines.toString()};
 const mergeDecision = ${mergeDecision.toString()};
 const newFollowUps = ${newFollowUps.toString()};
 const followUpQuestions = ${followUpQuestions.toString()};

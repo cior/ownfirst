@@ -98,9 +98,11 @@ Start with the same platforms and split the review by area. For example, you can
 
 Choose **Preview teammate CSV** and check that the file belongs to this client. The CSV contains no client name. Review the proposed updates across all areas, even if you’re viewing just one. **Close preview** leaves your checklist as it is.
 
+Open **Choose updates** to accept just part of a teammate’s work. For example, if they reviewed ownership and billing but you still need to confirm billing, clear the billing check. All proposed updates start selected. For a long list, choose **Clear all updates** and select the few you want. The preview counts skipped checks and lists only the updates you selected.
+
 Choose **Fill pending checks** to bring in your teammate’s **Reviewed**, **Follow up** and **N/A** marks wherever your check is still **Pending**. Their pending checks have no effect. If you marked the same check differently, your mark stays in place and the preview lists both answers. Edit the checklist to resolve disagreements. The preview updates as you work.
 
-Download a fresh audit CSV to keep the combined marks. The CSV saves only the marks in your checklist. Close the preview when you’re done reviewing the differences.
+Skipped checks stay pending. You can select them later while the preview is open. **Undo fill** reverses one batch. Download a fresh audit CSV to keep the combined marks. The CSV saves only the marks in your checklist. Close the preview when you’re done reviewing the differences.
 
 ## Merge edits to a shared review
 
@@ -110,7 +112,7 @@ If two reviewers started from the same **partly completed** CSV, keep that origi
 
 1. Start with your own marks on screen. Choose **Preview teammate CSV** and select their edited copy.
 2. Choose **Load shared original** before filling any pending checks. Select the unchanged CSV you both started from. This lets the builder tell who changed each check, even if someone moved it back to **Pending**.
-3. Review the proposed updates across all areas. Where both of you edited a check differently, compare the original with both answers and choose yours or your teammate’s. Editing a disputed check in the checklist resets that choice.
+3. Review the proposed updates across all areas. Under **Choose updates**, clear any uncontested edits you want to skip. This also works for returned assignments. Where both of you edited a check differently, compare the original with both answers and choose yours or your teammate’s. Editing a disputed check in the checklist resets that choice.
 4. Choose **Apply merged marks** once every disagreement has an answer. Then **Download audit CSV** to save the result. **Close preview** discards the proposed changes and your choices.
 
 For example, if you left billing at **Follow up** and your teammate changed it to **Reviewed**, the preview proposes **Reviewed**. If you changed it to **N/A**, you’ll need to choose between **N/A** and **Reviewed**. No changes take effect until you apply them.

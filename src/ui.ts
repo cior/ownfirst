@@ -67,6 +67,15 @@ export function buildUi(platforms: Platform[]): string {
 <div id="merge-preview" hidden>
 <p class="audit-note" id="merge-source" tabindex="-1"></p>
 <p class="audit-note" id="merge-summary" role="status"></p>
+<details id="merge-selection" hidden>
+<summary>Choose updates</summary>
+<p class="audit-note">Clear a check to keep your mark. This list covers all areas. Resolve disagreements separately.</p>
+<div class="actions">
+<button type="button" class="secondary" id="select-updates">Select all updates</button>
+<button type="button" class="secondary" id="clear-updates">Clear all updates</button>
+</div>
+<div id="merge-updates"></div>
+</details>
 <textarea id="merge-details" readonly aria-label="Proposed updates and disagreements"></textarea>
 <div id="merge-choices"></div>
 <div class="actions">

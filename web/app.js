@@ -21,6 +21,8 @@
   const loadBase = document.getElementById('base-audit');
   const loadSent = document.getElementById('sent-audit');
   const applyMerge = document.getElementById('apply-merge');
+  const mergeSelection = document.getElementById('merge-selection');
+  const mergeUpdates = document.getElementById('merge-updates');
   const mergeChoices = document.getElementById('merge-choices');
   const auditArea = document.getElementById('audit-area');
   const auditStatus = document.getElementById('audit-status');
@@ -416,8 +418,8 @@
       const warning = row.unverified ? ' (Unverified guidance)' : '';
       const check = `${row.platform}${warning} — ${row.area}`;
       if (decision === 'take') {
-        additions.push(`- ${check}${base ? ': ' + original : ''} → ${incoming}`);
-        return incoming;
+        additions.push({index, text: `${check}${base ? ': ' + original : ''} → ${incoming}`});
+        return teammateAudit.skipped.has(index) ? row.status : incoming;
       }
       conflicts.push({index, check, original, current: row.status, incoming});
       return choices.get(index) ?? row.status;
@@ -425,14 +427,38 @@
     return {marks, additions, conflicts};
   }
 
-  function showResolutions(conflicts, updates, summary) {
-    const {choices} = teammateAudit;
-    function updateCount() {
-      const remaining = conflicts.filter(({index}) => !choices.has(index)).length;
-      summary.textContent = `Uncontested updates: ${updates} · Disagreements left to resolve: ${remaining} of ${conflicts.length}`;
-      applyMerge.disabled = remaining > 0 || !(updates || conflicts.length);
+  function showUpdates(additions) {
+    mergeSelection.hidden = !additions.length;
+    for (const {index, text} of additions) {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = String(index);
+      input.checked = !teammateAudit.skipped.has(index);
+      label.append(input, text);
+      mergeUpdates.append(label);
     }
-    updateCount();
+  }
+
+  function updateMergeSelection() {
+    if (!teammateAudit) return;
+    for (const input of mergeUpdates.querySelectorAll('input')) {
+      const index = Number(input.value);
+      if (input.checked) teammateAudit.skipped.delete(index);
+      else teammateAudit.skipped.add(index);
+    }
+    updateMergeSummary();
+  }
+  mergeUpdates.addEventListener('change', updateMergeSelection);
+  for (const id of ['select-updates', 'clear-updates']) {
+    document.getElementById(id).addEventListener('click', () => {
+      for (const input of mergeUpdates.querySelectorAll('input')) input.checked = id === 'select-updates';
+      updateMergeSelection();
+    });
+  }
+
+  function showResolutions(conflicts) {
+    const {choices} = teammateAudit;
     for (const {index, check, original, current, incoming} of conflicts) {
       const label = document.createElement('label');
       label.className = 'audit-check';
@@ -446,19 +472,43 @@
       select.addEventListener('change', () => {
         if (select.value) choices.set(index, select.value);
         else choices.delete(index);
-        updateCount();
+        updateMergeSummary();
       });
       label.append(title, select);
       mergeChoices.append(label);
     }
   }
 
-  function updateMergePreview() {
-    const source = document.getElementById('merge-source');
+  function updateMergeSummary({additions, conflicts} = mergePlan()) {
     const summary = document.getElementById('merge-summary');
     const details = document.getElementById('merge-details');
+    const {base, choices, skipped} = teammateAudit;
+    const selected = additions.filter(({index}) => !skipped.has(index));
+    const count = selected.length;
+    const omitted = additions.length - count;
+    const sections = [];
+    if (count) sections.push(['Proposed updates across all areas', ...selected.map(({text}) => '- ' + text)].join('\n'));
+    if (base) {
+      const remaining = conflicts.filter(({index}) => !choices.has(index)).length;
+      summary.textContent = `Uncontested updates: ${count} · Disagreements left to resolve: ${remaining} of ${conflicts.length}`;
+      applyMerge.disabled = remaining > 0 || !(count || conflicts.length);
+    } else {
+      summary.textContent = `Pending checks to fill: ${count} · Disagreements: ${conflicts.length}`;
+      if (conflicts.length) sections.push(['Keep your marks until you edit them in the checklist',
+        ...conflicts.map(({check, current, incoming}) => `- ${check} · Yours: ${current} · Teammate: ${incoming}`)
+      ].join('\n'));
+      fillPending.disabled = !count;
+    }
+    if (omitted) summary.textContent += ` · Skipped: ${omitted}`;
+    details.value = sections.join('\n\n');
+    details.hidden = !sections.length;
+  }
+
+  function updateMergePreview() {
+    const source = document.getElementById('merge-source');
     mergePreview.hidden = !teammateAudit;
     mergeChoices.replaceChildren();
+    mergeUpdates.replaceChildren();
     const base = teammateAudit?.base;
     fillPending.hidden = loadBase.hidden = !!base;
     loadBase.textContent = teammateAudit?.assignment ? 'Load full original' : 'Load shared original';
@@ -466,28 +516,24 @@
     applyMerge.hidden = !base;
     applyMerge.disabled = fillPending.disabled = true;
     if (!teammateAudit) {
-      source.textContent = summary.textContent = details.value = '';
+      mergeSelection.open = false;
+      mergeSelection.hidden = true;
+      source.textContent = document.getElementById('merge-summary').textContent = '';
+      document.getElementById('merge-details').value = '';
       return;
     }
-    const {additions, conflicts} = mergePlan();
-    const sections = [];
-    if (additions.length) sections.push(['Proposed updates across all areas', ...additions].join('\n'));
+    const plan = mergePlan();
+    showUpdates(plan.additions);
     if (base) {
       source.textContent = `Original: ${base.name} · Teammate: ${teammateAudit.name}. Confirm both files belong to ${currentSetup.client} and you started from this original. CSVs omit client names. Edits back to Pending count too.`;
-      showResolutions(conflicts, additions.length, summary);
+      showResolutions(plan.conflicts);
     } else {
       source.textContent = `Check that ${teammateAudit.name} belongs to ${currentSetup.client}. The CSV has no client name.`;
-      summary.textContent = `Pending checks to fill: ${additions.length} · Disagreements: ${conflicts.length}`;
-      if (conflicts.length) sections.push(['Keep your marks until you edit them in the checklist',
-        ...conflicts.map(({check, current, incoming}) => `- ${check} · Yours: ${current} · Teammate: ${incoming}`)
-      ].join('\n'));
-      fillPending.disabled = !additions.length;
     }
     if (teammateAudit.assignment) {
       source.textContent += ` Assigned platforms only: ${teammateAudit.assignment}. Other platforms keep your marks.`;
     }
-    details.value = sections.join('\n\n');
-    details.hidden = !sections.length;
+    updateMergeSummary(plan);
   }
 
   function closeMerge() {
@@ -555,10 +601,9 @@
 
   fillPending.addEventListener('click', () => {
     if (!teammateAudit || teammateAudit.base) return;
-    const {marks, additions} = mergePlan();
-    if (!additions.length) return;
-    applyMarks(marks, 'fill');
-    restoreStatus.textContent = `Filled pending checks: ${additions.length}.`;
+    const {marks} = mergePlan();
+    const changed = applyMarks(marks, 'fill');
+    restoreStatus.textContent = `Filled pending checks: ${changed}.`;
     document.getElementById('close-merge').focus();
   });
   applyMerge.addEventListener('click', () => {
@@ -663,6 +708,7 @@
         teammateAudit = teammate ? {...teammate, base: snapshot} : {
           ...snapshot,
           assignment: mode === 'assignment' ? [...new Set(rows.map(row => row.platform))].join(', ') : '',
+          skipped: new Set(),
           choices: new Map()
         };
         updateMergePreview();

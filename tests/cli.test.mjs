@@ -1137,6 +1137,83 @@ test('invalid or stale originals cannot apply a teammate preview, including duri
   assert.equal(values()[0], 'N/A');
 });
 
+test('choosing updates fills only selected pending checks and keeps skipped checks available', async t => {
+  const platforms = ['ga4', 'hosting'].map(id => loadPlatforms().find(p => p.id === id));
+  const {window, get, merge, values} = await restoreFixture(t, platforms);
+  const blank = audit('csv', platforms);
+  const chosen = blank.replace('Pending', 'Reviewed').replace(/("Hosting".*?)"Pending"/, '$1"Follow up"');
+  const incoming = chosen.replace('Pending', 'N/A');
+  const [header, ...rows] = incoming.trimEnd().split('\r\n');
+  get('#audit-area').value = 'Billing';
+  get('#audit-area').dispatchEvent(new window.Event('change'));
+  await merge([header, ...rows.reverse()].join('\n'));
+  const boxes = () => [...window.document.querySelectorAll('#merge-updates input')];
+  get('#merge-selection summary').click();
+  assert.equal(boxes().length, 3);
+  assert.ok(boxes().every(box => box.checked));
+  assert.match(boxes()[2].parentElement.textContent, /Hosting \(Unverified guidance\) — Ownership → Follow up/);
+  get('#clear-updates').click();
+  assert.ok(get('#fill-pending').disabled && get('#merge-details').hidden);
+  assert.match(get('#merge-summary').textContent, /fill: 0 .*Skipped: 3/);
+  get('#select-updates').click();
+  assert.ok(boxes().every(box => box.checked));
+  boxes()[1].click();
+  assert.match(get('#merge-summary').textContent, /fill: 2 .*Skipped: 1/);
+  assert.doesNotMatch(get('#merge-details').value, /Billing/);
+  assert.deepEqual(values(), Array(12).fill('Pending'));
+  get('#fill-pending').click();
+  assert.match(get('#restore-status').textContent, /Filled pending checks: 2/);
+  assert.equal(await downloadAudit(window, get), chosen);
+  assert.ok(get('#fill-pending').disabled);
+  assert.deepEqual(boxes().map(box => box.checked), [false]);
+  get('#undo-audit').click();
+  assert.deepEqual(values(), Array(12).fill('Pending'));
+  assert.deepEqual(boxes().map(box => box.checked), [true, false, true]);
+  get('#redo-audit').click();
+  assert.equal(await downloadAudit(window, get), chosen);
+  get('#close-merge').click();
+  assert.equal(boxes().length, 0);
+  await merge(incoming);
+  assert.ok(boxes()[0].checked && !get('#fill-pending').disabled);
+  get('#fill-pending').click();
+  assert.equal(await downloadAudit(window, get), incoming);
+});
+
+test('skipping assigned edits preserves local marks and still requires an explicit conflict choice', async t => {
+  const platforms = ['ga4', 'hosting'].map(id => loadPlatforms().find(p => p.id === id));
+  const {window, get, returned, sent, restore} = await restoreFixture(t, platforms);
+  const full = audit('csv', platforms);
+  const original = audit('csv', platforms.slice(1)).replace('Pending', 'Reviewed');
+  const mine = full.replace('Pending', 'N/A')
+    .replace(/("Hosting".*?)"Pending"/, '$1"Reviewed"')
+    .replace(/("Hosting","Access".*?)"Pending"/, '$1"N/A"');
+  window.confirm = () => true;
+  await restore(mine);
+  get('input[name=assigned][value=hosting]').click();
+  await returned(original.replace('Pending', 'Follow up').replace('Pending', 'Reviewed').replace('Reviewed', 'Pending'));
+  get('#merge-updates input').click();
+  await sent(original);
+  const [ownership, billing] = window.document.querySelectorAll('#merge-updates input');
+  assert.match(ownership.parentElement.textContent, /Ownership: Reviewed → Pending/);
+  assert.equal(billing.checked, false);
+  ownership.click();
+  assert.match(get('#merge-summary').textContent, /updates: 0 .*resolve: 1 of 1 .*Skipped: 2/);
+  assert.ok(get('#apply-merge').disabled);
+  const choice = get('#merge-choices select');
+  choice.value = 'Reviewed';
+  choice.dispatchEvent(new window.Event('change'));
+  assert.equal(get('#apply-merge').disabled, false);
+  get('#select-updates').click();
+  assert.equal(choice.value, 'Reviewed');
+  ownership.click();
+  get('#apply-merge').click();
+  const expected = mine.replace(/("Hosting".*?)"Pending"/, '$1"Follow up"')
+    .replace(/("Hosting","Access".*?)"N\/A"/, '$1"Reviewed"');
+  assert.equal(await downloadAudit(window, get), expected);
+  get('#undo-audit').click();
+  assert.equal(await downloadAudit(window, get), mine);
+});
+
 test('teammate preview handles every pair of marks and fills only pending checks across all areas', async t => {
   const platforms = loadPlatforms().filter(p => ['ga4', 'gtm', 'hosting'].includes(p.id));
   const {window, get, restore, compare, merge, values} = await restoreFixture(t, platforms);

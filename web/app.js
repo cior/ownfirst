@@ -413,6 +413,21 @@
   const updateReopened = comparisonList('reopened');
   const updateClosed = comparisonList('closed');
 
+  function updateComparisonDownloads(result) {
+    const filters = {changes: undefined, 'still-open': 'stillOpen', reopened: 'reopened', closed: 'closed'};
+    for (const [id, filter] of Object.entries(filters)) {
+      const button = document.getElementById('download-' + id);
+      const count = result && (filter ? result[filter].length
+        : result.added.length + result.removed.length + result.changes.length);
+      button.hidden = button.disabled = !count;
+      button.onclick = null;
+      if (!count) continue;
+      const suffix = (result.selectedPlatformsOnly ? '-selected' : '') +
+        (comparisonArea.value ? '-' + comparisonArea.value.toLowerCase() : '');
+      button.onclick = () => download(comparisonCsv(result, filter), 'text/csv;charset=utf-8', `ownfirst-${id}${suffix}.csv`);
+    }
+  }
+
   function startComparison(name, rows) {
     const ids = new Set([...auditRows, ...rows].map(row => row.platformId));
     const platforms = DATA.platforms.filter(platform => ids.has(platform.id));
@@ -445,14 +460,16 @@
       summary.textContent = earlierAudit ? 'Select a platform to compare.' : '';
       changes.value = '';
       changes.hidden = copyChanges.hidden = true;
+      updateComparisonDownloads();
       updateStillOpen();
       updateReopened();
       updateClosed();
       return;
     }
     const names = DATA.platforms.filter(p => ids.has(p.id)).map(p => p.name);
-    const {comparedChecks, selectedPlatformsOnly, added, removed, changes: edits, stillOpen, reopened, closed, closedTotals} =
-      compareAuditRows(earlierAudit.rows, auditRows, names, comparisonArea.value);
+    const result = compareAuditRows(earlierAudit.rows, auditRows, names, comparisonArea.value);
+    updateComparisonDownloads(result);
+    const {comparedChecks, selectedPlatformsOnly, added, removed, changes: edits, stillOpen, reopened, closed, closedTotals} = result;
     const scope = selectedPlatformsOnly ? ['Selected platforms only.'] : [];
     if (comparisonArea.value) scope.push(`Area: ${comparisonArea.value}`);
     const count = comparedChecks

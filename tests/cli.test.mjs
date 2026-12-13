@@ -6,6 +6,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {audit,checkLinks,guide,html,loadPlatforms} from '../dist/core.js';
 import {statusReport} from '../dist/status.js';
+import {compareAuditRows, comparisonCsv} from '../dist/compare.js';
 const run=(...args)=>spawnSync(process.execPath,['dist/cli.js',...args],{encoding:'utf8'});
 test('all platform files validate and carry provenance',()=>{const p=loadPlatforms();assert.equal(p.length,9);for(const item of p){assert.ok(item.sources.length);assert.ok(item.role&&item.avoid&&item.client_owns);for(const s of item.sources){assert.ok(s.url.startsWith('https://'));if(s.verification_status==='verified')assert.match(s.last_verified,/^\d{4}-\d{2}-\d{2}$/);}}});
 test('list, validate, errors, and unknown flags',()=>{assert.equal(run('validate').status,0);const list=run('list');assert.equal(list.status,0);assert.match(list.stdout,/ga4/);assert.equal(run('xyz').status,2);assert.equal(run('list','--invalid','x').status,2);assert.equal(run('audit','--format','html').status,2);});
@@ -517,6 +518,39 @@ function sortedHostingCsv(other, marks) {
   const marked = rows.map(row => row.startsWith('"Hosting"') ? row.replace('Pending', marks[index++]) : row);
   return [header, ...marked.reverse()].join('\n');
 }
+
+test('comparison CSV separates platform events, preserves both marks and validates excluded rows', t => {
+  const {earlier, current, compare} = comparisonFiles(t);
+  const before = sortedHostingCsv('ga4', ['Follow up', 'N/A', 'Pending', 'Reviewed', 'Reviewed', 'Pending']);
+  const after = sortedHostingCsv('gtm', ['Reviewed', 'Pending', 'Follow up', 'Reviewed', 'Reviewed', 'Pending']);
+  fs.writeFileSync(earlier, before);
+  fs.writeFileSync(current, after);
+  const csv = (...args) => compare('--format', 'csv', ...args);
+  const header = '"Event","Platform","Area","Earlier","Current","Warning"\r\n';
+  const billing = '"Hosting","Billing","N/A","Pending","Unverified guidance"\r\n';
+  const report = csv('--area', 'billing');
+  assert.equal(report.status, 0, report.stderr);
+  assert.equal(report.stdout, header +
+    '"Added to audit","Google Tag Manager","","","",""\r\n' +
+    '"Removed from audit","Google Analytics 4","","","",""\r\n' +
+    '"Changed",' + billing);
+  assert.equal(csv('--reopened', '--platforms', 'hosting').stdout, header + '"Reopened",' + billing);
+  assert.equal(csv('--closed').stdout, header +
+    '"Closed","Hosting","Ownership","Follow up","Reviewed","Unverified guidance"\r\n');
+  assert.equal(csv('--still-open').stdout, header +
+    '"Open in both reviews","Hosting","Access","Pending","Follow up","Unverified guidance"\r\n' +
+    '"Open in both reviews","Hosting","Evidence","Pending","Pending","Unverified guidance"\r\n');
+  assert.equal(csv('--closed', '--area', 'billing').stdout, header);
+  fs.writeFileSync(current, after.replace('Google Tag Manager', 'Invalid'));
+  const invalid = csv('--platforms', 'hosting', '--area', 'billing');
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+});
+
+test('comparison CSV escapes quoted platform names and formula-like cells', () => {
+  const result = compareAuditRows([], [{platform: '=Demo, "A"', unverified: true}]);
+  assert.equal(comparisonCsv(result).split('\r\n')[1], `"Added to audit","'=Demo, ""A""","","","","Unverified guidance"`);
+});
 
 test('compare --area narrows all reports after validating both complete audits', t => {
   const {earlier, current, compare} = comparisonFiles(t);
@@ -2190,6 +2224,56 @@ test('offline closed checks update counts and copied text after filtering, edits
   get('#clear-comparison').click();
   assert.ok(panel.hidden);
   assert.equal(list.value, '');
+});
+
+test('offline comparison CSVs match CLI filters, track edits and clear stale downloads', async t => {
+  const {earlier, current, compare} = comparisonFiles(t);
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, compare: load} = await restoreFixture(t, platforms);
+  const before = sortedHostingCsv('ga4', ['Pending', 'N/A', 'Pending', 'Pending', 'Pending', 'Pending']);
+  fs.writeFileSync(earlier, before);
+  fs.writeFileSync(current, audit('csv', platforms));
+  await load(before);
+  const change = (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new window.Event('change', {bubbles: true}));
+  };
+  change(get('#comparison-area'), 'Billing');
+  get('#comparison-platforms input[value=ga4]').click();
+  const check = async id => {
+    const flags = id === 'changes' ? [] : ['--' + id];
+    const expected = compare('--format', 'csv', '--platforms', 'hosting', '--area', 'billing', ...flags);
+    assert.equal(expected.status, 0, expected.stderr);
+    const button = '#download-' + id;
+    assert.ok(!get(button).hidden && !get(button).disabled);
+    assert.equal(await downloadAudit(window, get, button, 'ownfirst-' + id + '-selected-billing.csv'), expected.stdout);
+  };
+  await check('changes');
+  await check('reopened');
+  const billing = window.document.querySelectorAll('#audit-platforms select')[7];
+  change(billing, 'N/A');
+  assert.ok(get('#download-changes').hidden && get('#download-reopened').disabled);
+  get('#undo-audit').click();
+  await check('reopened');
+  const open = before.replace('N/A', 'Pending');
+  fs.writeFileSync(earlier, open);
+  await load(open);
+  change(get('#comparison-area'), 'Billing');
+  get('#comparison-platforms input[value=ga4]').click();
+  await check('still-open');
+  change(billing, 'Reviewed');
+  fs.writeFileSync(current, before.replace('N/A', 'Reviewed'));
+  await check('closed');
+  assert.match(get('#save-status').textContent, /1 unsaved change/);
+  get('#comparison-platforms input[value=hosting]').click();
+  assert.ok(get('#download-closed').disabled);
+  get('#comparison-platforms input[value=hosting]').click();
+  await check('closed');
+  await load('invalid');
+  for (const id of ['changes', 'still-open', 'reopened', 'closed']) {
+    const button = get('#download-' + id);
+    assert.ok(button.hidden && button.disabled);
+  }
 });
 
 test('offline comparison separates platform changes from live edits to shared checks', async t => {

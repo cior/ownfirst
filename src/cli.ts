@@ -17,7 +17,7 @@ ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--tasks | --
   With --tasks, use --task-status pending|follow-up to list one mark. CSV status reports require --matrix or --tasks.
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--since FILE | --reminders FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
-ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [${comparisonFlags.join(' | ')}]
+ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json|csv] [${comparisonFlags.join(' | ')}]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
 ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--area AREA] [--out FILE]
 ownfirst merge --sent FILE --current FILE --teammate FILE --platforms ga4,gtm [--area AREA] [--out FILE]
@@ -113,7 +113,7 @@ async function main(args:string[]):Promise<number>{
  }
  if (command === 'compare') {
    const format = flags['--format'] ?? 'md';
-   if (format !== 'md' && format !== 'json') throw new Error('compare format must be md or json');
+   if (format !== 'md' && format !== 'json' && format !== 'csv') throw new Error('compare format must be md, json, or csv');
    const selected = comparisonFlags.filter(key => flags[key]);
    if (selected.length > 1) throw new Error(`Choose only one of ${comparisonFlags.join(', ')}`);
    const filter = selected[0] && comparisonFilters[selected[0]];

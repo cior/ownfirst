@@ -261,6 +261,19 @@ For example, if you changed Analytics ownership from **Follow up** to **Reviewed
 
 Use **Clear comparison** to remove the earlier marks from the preview. Restoring a CSV, starting a new guide or reloading the page also clears the comparison.
 
+### Export a comparison to a spreadsheet
+
+Choose **Download changes (.csv)** beside **Copy changes**. Each changed check gets a row with its platform, area, earlier mark, current mark and any guidance warning. A platform added to or removed from the audit gets one row with blank area and mark cells.
+
+For a shorter list, open **Open in both reviews**, **Reopened checks** or **Newly closed checks** and use the download button inside that list. For example, you can send a teammate just the billing checks that reopened. Each download follows the comparison filters and omits names and filenames. Use **Download audit CSV** separately to save your work.
+
+```sh
+node dist/cli.js compare --earlier january.csv --current march.csv --format csv > changes.csv
+node dist/cli.js compare --earlier january.csv --current march.csv --area billing --reopened --format csv > reopened-billing.csv
+```
+
+Choose fresh output filenames because shell redirection replaces existing files. The CLI also accepts `--still-open` or `--closed` with CSV. An empty list produces a header alone in the CLI and hides the corresponding download in the builder.
+
 ### Share changes for selected platforms
 
 If a teammate handles only Hosting, select **Compare earlier CSV** and leave just Hosting checked under **Include in this comparison**. The totals and all comparison copy buttons now cover only Hosting. The text says **Selected platforms only** when you leave anything out.

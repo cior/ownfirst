@@ -1,4 +1,4 @@
-import type { AuditRow } from './core.js';
+import { type AuditRow, csvCell } from './core.js';
 import { platformLabel, readAuditFile } from './snapshot.js';
 
 // Both inputs contain complete platforms with checks in template order.
@@ -63,9 +63,26 @@ export function comparisonLines(checks: ReturnType<typeof compareAuditRows>['sti
   });
 }
 
-export function compareAudits(earlier: string, current: string, template: AuditRow[], format: 'md' | 'json', filter?: 'stillOpen' | 'reopened' | 'closed', platforms?: string[], areaFilter = ''): string {
+type ComparisonFilter = 'stillOpen' | 'reopened' | 'closed';
+
+export function comparisonCsv(result: ReturnType<typeof compareAuditRows>, filter?: ComparisonFilter) {
+  const rows = [['Event', 'Platform', 'Area', 'Earlier', 'Current', 'Warning']];
+  const warning = (item: {unverified: boolean}) => item.unverified ? 'Unverified guidance' : '';
+  if (!filter) {
+    for (const item of result.added) rows.push(['Added to audit', item.platform, '', '', '', warning(item)]);
+    for (const item of result.removed) rows.push(['Removed from audit', item.platform, '', '', '', warning(item)]);
+  }
+  const event = filter ? {stillOpen: 'Open in both reviews', reopened: 'Reopened', closed: 'Closed'}[filter] : 'Changed';
+  for (const item of result[filter ?? 'changes']) {
+    rows.push([event, item.platform, item.area, item.from, item.to, warning(item)]);
+  }
+  return rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+export function compareAudits(earlier: string, current: string, template: AuditRow[], format: 'md' | 'json' | 'csv', filter?: ComparisonFilter, platforms?: string[], areaFilter = ''): string {
   const result = compareAuditRows(
     readAuditFile(earlier, 'earlier', template), readAuditFile(current, 'current', template), platforms, areaFilter);
+  if (format === 'csv') return comparisonCsv(result, filter);
   const {comparedChecks, selectedPlatformsOnly, added, removed, changes, closedTotals} = result;
   const scope = selectedPlatformsOnly ? ['Selected platforms only.', ''] : [];
   const area = areaFilter || undefined;

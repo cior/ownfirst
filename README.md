@@ -330,6 +330,24 @@ Choose **All areas** for a breakdown of open topics and totals by selected platf
 
 Choose **Copy report** or **Download report (.md)** to share the Markdown. To resume your work later, save a separate copy with **Download audit CSV**. Sharing a report leaves unsaved marks in the page.
 
+### Compare platforms side by side
+
+In **Share audit status**, set **Report type** to **Side-by-side table**. Each row shows one area across the selected platforms. For example, you can see which billing checks need a reply without opening each platform. Scroll horizontally to see more columns. The area labels stay in view.
+
+| Area | Google Analytics 4 | Hosting (Unverified guidance) |
+| --- | --- | --- |
+| Ownership | Reviewed | Pending |
+| Billing | Follow up | N/A |
+
+Choose **Copy report** or **Download report (.md)** to share the table with totals for your selection. If the destination doesn’t render Markdown tables, the offline preview still shows the cells side by side.
+
+```sh
+node dist/cli.js status --current march.csv --matrix --platforms ga4,hosting
+node dist/cli.js status --current march.csv --matrix --area billing --format json --fail-on-open
+```
+
+The order in `--platforms` sets the column order. JSON lists the rows in `areas` and gives each platform a `marks` object keyed by area, such as `{"Billing":"Follow up"}`. Choose either `--matrix` or `--tasks`.
+
 ### Turn open checks into a task list
 
 To paste unfinished work into an issue, choose **Open tasks only** under **Report type**. Each Markdown checkbox includes the platform, any guidance warning, the area, the current mark and the full check. For example, if you select **Billing** and only Hosting needs an answer, you get one task.

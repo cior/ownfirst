@@ -3031,3 +3031,88 @@ test('offline tasks match the CLI, clear after the last open check and return on
   assert.equal(view.value, 'summary');
   assert.match(report.value, /^# Audit status/);
 });
+
+test('status --matrix aligns shuffled checks with requested columns and scopes totals', t => {
+  const {current, marked} = mergeFiles(t);
+  const [header, ...rows] = marked('Reviewed', 'Follow up', 'N/A', 'Pending', 'Reviewed', 'N/A',
+    'Follow up', 'N/A', 'Reviewed', 'Pending', 'Pending', 'Reviewed').trimEnd().split('\r\n');
+  const csv = [header, ...rows.reverse()].join('\n');
+  fs.writeFileSync(current, csv);
+  const matrix = (...args) => run('status', '--current', current, '--matrix', '--fail-on-open', ...args);
+  const all = matrix('--platforms', 'hosting,ga4');
+  assert.equal(all.status, 1, all.stderr);
+  assert.match(all.stdout, /5 of 12 checks open/);
+  assert.deepEqual(all.stdout.trim().split('\n').slice(-8), [
+    '| Area | Hosting (Unverified guidance) | Google Analytics 4 |',
+    '| --- | --- | --- |',
+    '| Ownership | Follow up | Reviewed |',
+    '| Billing | N/A | Follow up |',
+    '| Access | Reviewed | N/A |',
+    '| Security | Pending | Pending |',
+    '| Offboarding | Pending | Reviewed |',
+    '| Evidence | Reviewed | N/A |'
+  ]);
+  const selected = matrix('--platforms', 'hosting', '--area', 'billing', '--format', 'json');
+  assert.equal(selected.status, 0, selected.stderr);
+  assert.deepEqual(JSON.parse(selected.stdout), {
+    version: 1, selectedPlatformsOnly: true, area: 'Billing', open: 0,
+    totals: {pending: 0, followUp: 0, reviewed: 0, notApplicable: 1},
+    areas: ['Billing'], platforms: [{platform: 'Hosting', unverified: true, marks: {Billing: 'N/A'}}]
+  });
+  assert.equal(fs.readFileSync(current, 'utf8'), csv);
+  const conflict = matrix('--tasks');
+  assert.match(conflict.stderr, /Choose either --tasks or --matrix/);
+  fs.writeFileSync(current, csv.replace('Unverified guidance', ''));
+  for (const invalid of [conflict, matrix('--platforms', 'ga4'), run('audit', '--matrix')]) {
+    assert.equal(invalid.status, 2);
+    assert.equal(invalid.stdout, '');
+  }
+});
+
+test('offline matrix tracks edits and undo, exports just the visible selection and clears stale cells', async t => {
+  const {current, marked} = mergeFiles(t);
+  const csv = marked('Reviewed', 'Follow up', 'Pending', 'Pending', 'Pending', 'Pending', 'Pending', 'N/A');
+  fs.writeFileSync(current, csv);
+  const {window, get, restore} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
+  window.confirm = () => true;
+  await restore(csv);
+  const change = (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new window.Event('change', {bubbles: true}));
+  };
+  get('#report').open = true;
+  const region = get('#report-matrix');
+  const report = get('#report-text');
+  change(get('#report-view'), 'matrix');
+  assert.ok(!region.hidden);
+  assert.deepEqual([...region.querySelectorAll('th[scope=col]')].map(cell => cell.textContent),
+    ['Area', 'Google Analytics 4', 'Hosting (Unverified guidance)']);
+  assert.equal(region.querySelectorAll('th[scope=row]').length, 6);
+  change(get('#report-area'), 'Billing');
+  get('#report-platforms input[value=ga4]').click();
+  assert.equal(region.querySelectorAll('td').length, 1);
+  assert.equal(region.querySelector('td').textContent, 'N/A');
+  assert.doesNotMatch(region.textContent + report.value, /Analytics|Demo|Ownership|\.csv/);
+  const expected = run('status', '--current', current, '--matrix', '--platforms', 'hosting', '--area', 'billing');
+  assert.equal(expected.status, 0, expected.stderr);
+  assert.match(expected.stdout, /Selected platforms only\.\n\n0 of 1 check open/);
+  assert.equal(report.value, expected.stdout);
+  change(window.document.querySelectorAll('#audit-platforms select')[7], 'Follow up');
+  assert.equal(region.querySelector('td').textContent, 'Follow up');
+  assert.match(report.value, /\| Billing \| Follow up \|/);
+  get('#undo-audit').click();
+  assert.equal(region.querySelector('td').textContent, 'N/A');
+  let copied;
+  Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+  get('#copy-report').click();
+  assert.equal(copied, expected.stdout);
+  assert.equal(await downloadAudit(window, get, '#download-report', 'ownfirst-matrix-selected-billing.md'), expected.stdout);
+  get('#report-platforms input[value=hosting]').click();
+  assert.ok(region.hidden && !region.childElementCount && get('#copy-report').disabled && get('#download-report').disabled);
+  assert.equal(report.value, '');
+  get('#report-platforms input[value=ga4]').click();
+  assert.equal(region.querySelector('td').textContent, 'Follow up');
+  change(get('#report-view'), 'summary');
+  assert.ok(region.hidden && !region.childElementCount);
+  assert.equal(await downloadAudit(window, get), csv);
+});

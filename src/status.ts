@@ -11,10 +11,10 @@ interface PlatformStatus {
 }
 
 // Callers select whole platforms before we narrow the report to an area.
-export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilter = '', partial = false, view: 'summary' | 'tasks' = 'summary') {
+export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilter = '', partial = false, view: 'summary' | 'tasks' | 'matrix' = 'summary') {
   const rows = areaFilter ? audit.filter(row => row.area === areaFilter) : audit;
   const scope = {version: 1, area: areaFilter || undefined, selectedPlatformsOnly: partial || undefined};
-  const heading = view === 'tasks' ? '# Open audit tasks' : '# Audit status';
+  const heading = {tasks: '# Open audit tasks', summary: '# Audit status', matrix: '# Audit status by area'}[view];
   const lines = [
     areaFilter ? `${heading} — ${markdownEscape(areaFilter)}` : heading, '',
     ...(partial ? ['Selected platforms only.', ''] : [])
@@ -50,8 +50,15 @@ export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilte
 
   const platforms = [...groups.values()];
   const open = totals.pending + totals.followUp;
+  const matrix = view === 'matrix' ? {
+    areas: [...new Set(rows.map(row => row.area))],
+    platforms: platforms.map(({platform, unverified}) => ({
+      platform, unverified,
+      marks: Object.fromEntries(rows.filter(row => row.platform === platform).map(row => [row.area, row.status]))
+    }))
+  } : undefined;
   if (format === 'json') {
-    const report = {...scope, open, totals, platforms};
+    const report = {...scope, open, totals, ...(matrix ?? {platforms})};
     return {open, text: JSON.stringify(report, null, 2) + '\n'};
   }
   lines.push(
@@ -59,7 +66,14 @@ export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilte
     `Follow up: ${totals.followUp} · Pending: ${totals.pending} · Reviewed: ${totals.reviewed} · N/A: ${totals.notApplicable}`, '',
     'These marks describe this review. They cannot verify live account access.'
   );
-  if (areaFilter) {
+  if (matrix) {
+    const line = (cells: string[]) => '| ' + cells.join(' | ') + ' |';
+    lines.push('', line(['Area', ...matrix.platforms.map(platformLabel)]),
+      line(['---', ...matrix.platforms.map(() => '---')]));
+    for (const area of matrix.areas) {
+      lines.push(line([markdownEscape(area), ...matrix.platforms.map(column => column.marks[area]!)]));
+    }
+  } else if (areaFilter) {
     lines.push('', ...rows.map(row => `- ${platformLabel(row)} — ${row.status}`));
   } else {
     for (const group of platforms) {
@@ -69,5 +83,5 @@ export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilte
       lines.push(`- Reviewed: ${group.reviewed} · N/A: ${group.notApplicable}`);
     }
   }
-  return {open, text: lines.join('\n') + '\n'};
+  return {open, text: lines.join('\n') + '\n', matrix};
 }

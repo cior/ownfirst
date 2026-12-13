@@ -30,6 +30,16 @@
 #recheck-na{accent-color:#355f4c;vertical-align:middle}
 #merge-choices select{max-width:100%}
 #report-text,#follow-up-draft{height:210px}
+#results{min-width:0}
+#report-matrix{overflow-x:auto;margin-top:12px;border:1px solid #dce3da;border-radius:7px}
+#report-matrix table{border-spacing:0;width:100%;background:white;font-size:12px;text-align:left}
+#report-matrix th,#report-matrix td{padding:8px;border-bottom:1px solid #e1e8df}
+#report-matrix th{background:#e8efe5;min-width:108px}
+#report-matrix th:first-child{position:sticky;left:0;min-width:auto}
+#report-matrix td[data-mark="Follow up"]{background:#fff1df;color:#744518;font-weight:700}
+#report-matrix td[data-mark="Reviewed"]{background:#eef7ee;color:#2f684b}
+#report-matrix td[data-mark="N/A"]{color:#5e6963}
+#report-matrix:not([hidden]) + #report-text{height:100px;white-space:pre}
 #comparison-summary{margin:0;overflow-wrap:anywhere}
 #changes{height:165px}
 #audit-platforms details{border-top:1px solid #e1e8df;padding:12px 0}

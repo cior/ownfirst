@@ -154,6 +154,36 @@
     }
   }
 
+  function showReportTable(matrix) {
+    const region = document.getElementById('report-matrix');
+    region.hidden = !matrix;
+    region.replaceChildren();
+    if (!matrix) return;
+    const table = document.createElement('table');
+    const header = table.createTHead().insertRow();
+    function addHeading(row, scope, text) {
+      const cell = document.createElement('th');
+      cell.scope = scope;
+      cell.textContent = text;
+      row.append(cell);
+    }
+    addHeading(header, 'col', 'Area');
+    for (const {platform, unverified} of matrix.platforms) {
+      addHeading(header, 'col', platform + (unverified ? ' (Unverified guidance)' : ''));
+    }
+    const body = table.createTBody();
+    for (const area of matrix.areas) {
+      const row = body.insertRow();
+      addHeading(row, 'row', area);
+      for (const {marks} of matrix.platforms) {
+        const cell = row.insertCell();
+        cell.textContent = marks[area];
+        cell.dataset.mark = marks[area];
+      }
+    }
+    region.append(table);
+  }
+
   function updateReport() {
     const rows = selectedRows(reportPlatforms);
     const report = statusReport(rows, 'md', reportArea.value, rows.length < auditRows.length, reportView.value);
@@ -161,6 +191,7 @@
       : reportView.value === 'tasks' && !report.open ? 'No open checks in this selection.' : '';
     reportText.hidden = copyReport.disabled = downloadReport.disabled = Boolean(message);
     document.getElementById('report-status').textContent = message;
+    showReportTable(message ? undefined : report.matrix);
     reportText.value = message ? '' : report.text;
   }
 
@@ -938,7 +969,7 @@
   downloadReport.addEventListener('click', () => {
     const partial = reportPlatforms.querySelector('input:not(:checked)');
     const suffix = (partial ? '-selected' : '') + (reportArea.value ? '-' + reportArea.value.toLowerCase() : '');
-    const name = reportView.value === 'tasks' ? 'ownfirst-tasks' : 'ownfirst-status';
+    const name = {tasks: 'ownfirst-tasks', summary: 'ownfirst-status', matrix: 'ownfirst-matrix'}[reportView.value];
     download(reportText.value, 'text/markdown;charset=utf-8', `${name}${suffix}.md`);
   });
   copyQuestions.addEventListener('click', () => copy(followUpDraft));

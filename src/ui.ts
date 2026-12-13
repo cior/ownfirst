@@ -134,7 +134,7 @@ export function buildUi(platforms: Platform[]): string {
 <p class="audit-note" id="report-status" role="status"></p>
 <details id="task-review" hidden>
 <summary>Review open tasks</summary>
-<p class="audit-note" id="task-help">Select the checks you’ve completed. Applying the change updates the full audit. You can undo the group in one step.</p>
+<p class="audit-note" id="task-help">Select tasks to share or mark as Reviewed. A task sheet includes only your selection and a blank Done column. Downloading it leaves the audit unchanged. Mark tasks as Reviewed only after completing them.</p>
 <details id="task-paste">
 <summary>Paste completed tasks from Markdown</summary>
 <p class="audit-note" id="task-paste-help">Check the client first. Reports omit names. Paste the matching Ownfirst report or just its task lines. Use [x] for completed tasks. This replaces your selection below.</p>
@@ -150,8 +150,15 @@ export function buildUi(platforms: Platform[]): string {
 <input type="file" id="task-file" accept=".csv,text/csv" aria-label="Completed task CSV files" multiple hidden>
 </details>
 <p class="audit-note" id="task-paste-status" role="status"></p>
+<div class="actions">
+<button type="button" class="text-button" id="select-all-tasks">Select all listed tasks</button>
+<button type="button" class="text-button" id="clear-tasks" disabled>Clear selection</button>
+</div>
 <div id="task-list"></div>
+<div class="actions" id="task-actions">
+<button type="button" class="secondary" id="download-task-sheet" aria-describedby="task-help" disabled>Download selected tasks (.csv)</button>
 <button type="button" class="secondary" id="review-tasks" aria-describedby="task-help" disabled>Mark selected as Reviewed</button>
+</div>
 </details>
 <label id="matrix-edit-option" class="audit-note" hidden><input id="edit-matrix" type="checkbox" aria-controls="report-matrix"> Edit marks in this table</label>
 <div id="report-matrix" role="region" aria-label="Audit marks by area and platform" tabindex="0" hidden></div>

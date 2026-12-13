@@ -3558,6 +3558,45 @@ async function taskPasteFixture(t) {
   return {window, get, values, restore, change, paste, selected, chooseFile};
 }
 
+test('offline task sheets contain only chosen checks and return through completion without changing other marks', async t => {
+  const {window, get, values, change, selected, chooseFile} = await taskPasteFixture(t);
+  const {current, marked} = mergeFiles(t);
+  change('#audit-platforms select', 'Follow up');
+  const before = values();
+  const button = '#download-task-sheet';
+  const sheet = () => downloadAudit(window, get, button, 'ownfirst-task-sheet.csv');
+  assert.ok(get(button).disabled && get('#clear-tasks').disabled);
+  get('#task-list input[value="7"]').click();
+  get('#task-list input[value="0"]').click();
+  const csv = await sheet();
+  const [header, analytics, hosting, ...rest] = csv.split('\r\n');
+  assert.equal(header, '"Task","Platform","Area","Status","Warning","Done"');
+  assert.match(analytics, /,"Google Analytics 4","Ownership","Follow up","",""$/);
+  assert.match(hosting, /,"Hosting","Billing","Pending","Unverified guidance",""$/);
+  assert.deepEqual(rest, ['']);
+  assert.deepEqual(selected(), [0, 7]);
+  assert.deepEqual(values(), before);
+  assert.ok(warnsOnExit(window));
+  get('#clear-tasks').click();
+  assert.ok(get(button).disabled && get('#review-tasks').disabled);
+  await chooseFile(get('#task-file'), csv.replace(',""\r\n', ',"x"\r\n'));
+  assert.deepEqual(selected(), [0]);
+  get('#review-tasks').click();
+  assert.deepEqual(values(), ['Reviewed', ...before.slice(1)]);
+  get('#undo-audit').click();
+  assert.deepEqual(values(), before);
+  change('#report-area', 'Billing');
+  get('#select-all-tasks').click();
+  assert.deepEqual(selected(), [1, 7]);
+  assert.ok(get('#select-all-tasks').disabled);
+  fs.writeFileSync(current, marked(...before));
+  const cli = run('status', '--current', current, '--tasks', '--area', 'billing', '--format', 'task-csv');
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.equal(await sheet(), cli.stdout);
+  change('#report-area', '');
+  assert.ok(get(button).disabled && !get('#select-all-tasks').disabled);
+});
+
 test('offline CSV completion previews visible tasks, ignores superseded reads and supports undo', async t => {
   const {window, get, values, change, selected, chooseFile} = await taskPasteFixture(t);
   change('#report-area', 'Billing');
@@ -3787,6 +3826,31 @@ test('task CSV exports matching open checks in requested order and cannot replac
   assert.equal(all.stdout.trimEnd().split('\r\n').length, 13);
   fs.writeFileSync(current, all.stdout);
   assert.equal(tasks().status, 2);
+});
+
+test('status task sheets respect filters and exit codes and work directly with complete', t => {
+  const {current, teammate, output, marked} = mergeFiles(t);
+  const original = marked('Reviewed', 'Follow up', 'N/A', 'Pending', 'Pending', 'Pending', 'Follow up');
+  fs.writeFileSync(current, original);
+  const sheet = (...args) => run('status', '--current', current, '--format', 'task-csv', '--fail-on-open', ...args);
+  const header = '"Task","Platform","Area","Status","Warning","Done"\r\n';
+  const result = sheet('--tasks', '--platforms', 'ga4', '--task-status', 'follow-up');
+  assert.equal(result.status, 1, result.stderr);
+  assert.ok(result.stdout.startsWith(header));
+  assert.match(result.stdout.slice(header.length), /^"[^\r\n]+","Google Analytics 4","Billing","Follow up","",""\r\n$/);
+  fs.writeFileSync(teammate, result.stdout.replace(',""\r\n', ',"X"\r\n'));
+  const save = run('complete', '--current', current, '--from-csv', teammate, '--out', output);
+  assert.equal(save.status, 0, save.stderr);
+  assert.equal(fs.readFileSync(output, 'utf8'), original.replace('"Follow up"', '"Reviewed"'));
+  assert.equal(fs.readFileSync(current, 'utf8'), original);
+  const empty = sheet('--tasks', '--platforms', 'ga4', '--area', 'ownership');
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.equal(empty.stdout, header);
+  for (const invalid of [sheet(), sheet('--matrix')]) {
+    assert.equal(invalid.status, 2);
+    assert.equal(invalid.stdout, '');
+    assert.match(invalid.stderr, /requires --tasks/);
+  }
 });
 
 test('task CSV quotes spreadsheet cells and protects formula-like instructions', () => {

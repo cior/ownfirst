@@ -486,9 +486,21 @@ node dist/cli.js status --current march.csv --tasks --area billing --task-status
 
 When no tasks match, the CLI prints just the column headings and the builder disables the download. To resume a review, save a separate copy with **Download audit CSV**. The builder cannot restore marks from a task list.
 
+#### Send a reviewer a custom task sheet
+
+Suppose one teammate handles Analytics ownership and Hosting billing. In **Open tasks only**, expand **Review open tasks**, tick those two checks and choose **Download selected tasks (.csv)**. The sheet contains just those rows with a blank `Done` column. Ask the reviewer to put `x` beside each completed task.
+
+Use **Select all listed tasks** to start with the filtered list, then uncheck any exceptions. Downloading keeps your selection and leaves all audit marks unchanged. Choose **Clear selection** before picking tasks for the next reviewer. Changing a report filter also clears the selection.
+
+To create a sheet for all tasks matching your CLI filters, use `--tasks --format task-csv`. For example, export pending billing checks for two platforms.
+
+```sh
+node dist/cli.js status --current march.csv --tasks --format task-csv --platforms ga4,hosting --area billing --task-status pending > billing.csv
+```
+
 #### Bring completed tasks back from a spreadsheet
 
-Start with **Download tasks (.csv)** or the output of `status --tasks --format csv`. Check that the file belongs to this client because it omits names.
+Use the returned task sheet or a five-column export from **Download tasks (.csv)** or `status --tasks --format csv`. Check that the file belongs to this client because it omits names.
 
 1. Add a sixth column named `Done` after `Warning` if the sheet doesn’t already have one. Enter `x` or `X` for each completed task. Leave other cells in that column blank.
 2. Keep the five original columns unchanged, including `Status`. You can sort rows or remove tasks you want to leave alone. Save as comma-separated UTF-8 CSV, up to 128 KB.

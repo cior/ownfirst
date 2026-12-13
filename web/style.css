@@ -28,7 +28,7 @@
 #task-paste-status:empty{display:none}
 #task-markdown{height:100px}
 #task-list label:has(input:checked){background:#eef7ee}
-#review-tasks{margin-top:8px}
+#task-actions{margin-top:8px}
 #merge-details{height:180px;margin-bottom:8px}
 #report button:disabled,#recheck button:disabled,#merge-preview button:disabled,#assignment button:disabled,#audit-history button:disabled,#copy-follow-up:disabled{opacity:.6;cursor:default}
 #history-status:empty{display:none}

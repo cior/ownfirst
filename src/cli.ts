@@ -13,9 +13,10 @@ ownfirst generate --platforms ga4,gtm --client NAME --agency NAME --format md|ht
 ownfirst message --platforms ga4,gtm --client NAME --agency NAME
 ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
-ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--tasks | --matrix] [--format md|json|csv] [--fail-on-open]
+ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--tasks | --matrix] [--format md|json|csv|task-csv] [--fail-on-open]
   CSV summarizes counts by platform unless you choose --matrix or --tasks.
   With --tasks, use --task-status pending|follow-up to list one mark.
+  With --tasks, use --format task-csv to include a blank Done column for complete --from-csv.
 ownfirst complete --current FILE (--from FILE | --from-csv FILE [--from-csv FILE ...]) [--platforms ga4,gtm] [--area AREA] [--task-status pending|follow-up] [--out FILE]
   Preview checked Markdown tasks or task CSV rows with x in a sixth column named Done. Use --out to save a new full audit CSV.
   Repeat --from-csv to combine sheets for one audit. An x in any sheet counts once. Every sheet must match.
@@ -95,7 +96,7 @@ async function main(args:string[]):Promise<number>{
    if (command === 'status' || command === 'complete') {
      const fromCsv = taskFiles.length > 0;
      const format = fromCsv ? 'csv' : flags['--format'] ?? 'md';
-     if (format !== 'md' && format !== 'json' && format !== 'csv') throw new Error('status format must be md, json, or csv');
+     if (format !== 'md' && format !== 'json' && format !== 'csv' && format !== 'task-csv') throw new Error('status format must be md, json, csv, or task-csv');
      if (flags['--tasks'] && flags['--matrix']) throw new Error('Choose either --tasks or --matrix');
      const view = flags['--matrix'] ? 'matrix' : flags['--tasks'] || command === 'complete' ? 'tasks' : 'summary';
      const mark = flags['--task-status'];

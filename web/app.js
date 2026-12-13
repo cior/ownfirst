@@ -48,6 +48,9 @@
   const taskMarkdown = document.getElementById('task-markdown');
   const taskPasteStatus = document.getElementById('task-paste-status');
   const taskList = document.getElementById('task-list');
+  const selectAllTasks = document.getElementById('select-all-tasks');
+  const clearTasks = document.getElementById('clear-tasks');
+  const downloadTaskSheet = document.getElementById('download-task-sheet');
   const reviewTasks = document.getElementById('review-tasks');
   const editMatrix = document.getElementById('edit-matrix');
   const matrixCheck = document.getElementById('matrix-check');
@@ -245,8 +248,11 @@
     taskBatch = undefined;
     taskPasteStatus.textContent = '';
     const count = taskList.querySelectorAll('input:checked').length;
-    reviewTasks.disabled = !count;
-    reviewTasks.textContent = 'Mark selected as Reviewed' + (count ? ` (${count})` : '');
+    selectAllTasks.disabled = count === taskList.childElementCount;
+    clearTasks.disabled = downloadTaskSheet.disabled = reviewTasks.disabled = !count;
+    const suffix = count ? ` (${count})` : '';
+    downloadTaskSheet.textContent = 'Download selected tasks (.csv)' + suffix;
+    reviewTasks.textContent = 'Mark selected as Reviewed' + suffix;
   }
 
   function showTaskReview(tasks = []) {
@@ -272,6 +278,12 @@
     updateTaskSelection();
   }
 
+  function setAllTasks(checked) {
+    taskList.querySelectorAll('input').forEach(box => { box.checked = checked; });
+    updateTaskSelection();
+  }
+  selectAllTasks.addEventListener('click', () => setAllTasks(true));
+  clearTasks.addEventListener('click', () => setAllTasks(false));
   taskList.addEventListener('change', updateTaskSelection);
   taskMarkdown.addEventListener('input', updateTaskSelection);
   function readTaskFile(file) {
@@ -328,10 +340,17 @@
     taskFile.value = '';
     previewTasks('csv', files);
   });
+  function selectedTaskRows() {
+    return Array.from(taskList.querySelectorAll('input:checked'), box => auditRows[Number(box.value)]);
+  }
+  downloadTaskSheet.addEventListener('click', () => {
+    const rows = selectedTaskRows();
+    if (rows.length) download(taskCsv(rows, true), 'text/csv;charset=utf-8', 'ownfirst-task-sheet.csv');
+  });
   reviewTasks.addEventListener('click', () => {
-    const selected = new Set(Array.from(taskList.querySelectorAll('input:checked'), box => Number(box.value)));
+    const selected = new Set(selectedTaskRows());
     if (!selected.size) return;
-    const count = applyMarks(auditRows.map((row, index) => selected.has(index) ? 'Reviewed' : row.status), 'task review');
+    const count = applyMarks(auditRows.map(row => selected.has(row) ? 'Reviewed' : row.status), 'task review');
     historyStatus.textContent = `Marked ${count} ${count === 1 ? 'check' : 'checks'} as Reviewed.`;
     (taskReview.hidden ? undo : taskReview.querySelector('summary')).focus();
   });

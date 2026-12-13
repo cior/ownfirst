@@ -92,9 +92,10 @@ export function taskCsv(tasks: AuditRow[], withDone = false) {
 
 // Callers select whole platforms before we narrow the report to an area.
 export function statusReport(
-  audit: AuditRow[], format: 'md' | 'json' | 'csv', areaFilter = '', partial = false,
+  audit: AuditRow[], format: 'md' | 'json' | 'csv' | 'task-csv', areaFilter = '', partial = false,
   view: 'summary' | 'tasks' | 'matrix' = 'summary', taskStatus: '' | 'Pending' | 'Follow up' = ''
 ) {
+  if (format === 'task-csv' && view !== 'tasks') throw new Error('--format task-csv requires --tasks');
   const rows = areaFilter ? audit.filter(row => row.area === areaFilter) : audit;
   const scope = {version: 1, area: areaFilter || undefined, selectedPlatformsOnly: partial || undefined};
   const heading = {tasks: '# Open audit tasks', summary: '# Audit status', matrix: '# Audit status by area'}[view];
@@ -106,9 +107,9 @@ export function statusReport(
     const tasks = rows.filter(row => taskStatus ? row.status === taskStatus
       : row.status === 'Follow up' || row.status === 'Pending');
     const open = tasks.length;
-    if (format === 'csv') {
+    if (format === 'csv' || format === 'task-csv') {
       // Keep a distinct header even when every check in the saved audit is open.
-      return {open, tasks, text: taskCsv(tasks)};
+      return {open, tasks, text: taskCsv(tasks, format === 'task-csv')};
     }
     if (format === 'json') {
       return {open, text: JSON.stringify({...scope, taskStatus: taskStatus || undefined, open, tasks}, null, 2) + '\n'};

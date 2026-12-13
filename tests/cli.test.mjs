@@ -3290,6 +3290,85 @@ test('reviewing selected tasks updates only matching audit rows and undoes mixed
   assert.equal(await downloadAudit(window, get), marked(...after));
 });
 
+async function taskPasteFixture(t) {
+  const {window, get, values, restore} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
+  const change = (selector, value) => {
+    get(selector).value = value;
+    get(selector).dispatchEvent(new window.Event('change', {bubbles: true}));
+  };
+  const paste = text => {
+    get('#task-paste').open = true;
+    get('#task-markdown').value = text;
+    get('#task-markdown').dispatchEvent(new window.Event('input'));
+    get('#select-completed').click();
+    return get('#task-paste-status').textContent;
+  };
+  const selected = () => Array.from(window.document.querySelectorAll('#task-list input:checked'), box => Number(box.value));
+  window.confirm = () => true;
+  get('#report').open = true;
+  change('#report-view', 'tasks');
+  get('#task-review').open = true;
+  return {window, get, values, restore, change, paste, selected};
+}
+
+test('checked Markdown from a reordered CLI report previews visible tasks before one undoable edit', async t => {
+  const {window, get, values, restore, change, paste, selected} = await taskPasteFixture(t);
+  const {current, marked} = mergeFiles(t);
+  const csv = marked('Reviewed', 'Follow up', 'N/A');
+  fs.writeFileSync(current, csv);
+  await restore(csv);
+  change('#report-area', 'Billing');
+  const before = values();
+  const report = run('status', '--current', current, '--tasks', '--area', 'billing', '--platforms', 'hosting,ga4');
+  assert.equal(report.status, 0, report.stderr);
+  const checked = report.stdout.replace('[ ]', '[x]').replace('[ ]', '[X]').replaceAll('\n', '\r\n');
+  assert.match(paste(checked), /Selected 2 tasks/);
+  assert.deepEqual(selected(), [1, 7]);
+  assert.equal(get('#task-markdown').value, '');
+  assert.equal(window.document.activeElement, get('#task-list input:checked'));
+  assert.deepEqual(values(), before);
+  assert.ok(!warnsOnExit(window));
+  get('#task-list input').click();
+  assert.deepEqual(selected(), [7]);
+  get('#review-tasks').click();
+  const after = before.slice();
+  after[7] = 'Reviewed';
+  assert.deepEqual(values(), after);
+  assert.equal(get('#task-paste-status').textContent, '');
+  get('#undo-audit').click();
+  assert.deepEqual(values(), before);
+  assert.deepEqual(selected(), []);
+});
+
+test('pasted task lines replace a manual selection only when the entire list matches', async t => {
+  const {get, values, paste, selected, change} = await taskPasteFixture(t);
+  const lines = get('#report-text').value.trim().split('\n').slice(2);
+  const done = index => lines[index].replace('[ ]', '[x]');
+  get('#task-list input').click();
+  for (const invalid of [done(7), lines[7], done(7).replace(' (Unverified guidance)', ''),
+    done(7).replace('Pending', 'Follow up'), done(6).slice(0, -1), '<b>Extra text</b>']) {
+    assert.match(paste([done(1), done(7), invalid].join('\n')), /Selection unchanged/);
+    assert.deepEqual(selected(), [0]);
+  }
+  assert.match(paste(lines[1]), /No tasks marked/);
+  assert.deepEqual(selected(), [0]);
+  assert.match(paste([done(7), lines[0], done(1)].join('\n')), /Selected 2 tasks/);
+  assert.deepEqual(selected(), [1, 7]);
+  change('#audit-platforms select', 'Follow up');
+  assert.match(paste([done(1), done(0)].join('\n')), /Selection unchanged/);
+  assert.deepEqual(selected(), []);
+  get('#report-platforms input[value=ga4]').click();
+  assert.equal(get('#task-markdown').value, '');
+  assert.equal(get('#task-paste-status').textContent, '');
+  assert.match(paste([done(7), done(1)].join('\n')), /Selection unchanged/);
+  assert.deepEqual(selected(), []);
+  change('#task-status', 'Pending');
+  change('#report-area', 'Billing');
+  assert.match(paste(get('#report-text').value.replace('[ ]', '[X]')), /Selected 1 task\./);
+  assert.deepEqual(selected(), [7]);
+  assert.deepEqual(values(), ['Follow up', ...Array(11).fill('Pending')]);
+});
+
 test('task review drops stale selections across report filters, audit edits and view changes', async t => {
   const {window, get, values} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
   const change = (field, value) => {

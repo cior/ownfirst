@@ -23,6 +23,9 @@
 #merge-updates label,#task-list label{display:flex;gap:8px;align-items:start;padding:6px;cursor:pointer;font-size:12px;line-height:1.5;font-weight:400}
 #merge-updates input,#task-list input{flex:none;margin:3px 0 0;accent-color:#355f4c}
 #task-review{margin-top:12px;background:white;padding:10px;border-radius:7px}
+#task-paste{padding:10px;background:#f4f7f0;border-radius:7px}
+#task-paste-status:empty{display:none}
+#task-markdown{height:100px}
 #task-list label:has(input:checked){background:#eef7ee}
 #review-tasks{margin-top:8px}
 #merge-details{height:180px;margin-bottom:8px}

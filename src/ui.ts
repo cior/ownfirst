@@ -135,6 +135,14 @@ export function buildUi(platforms: Platform[]): string {
 <details id="task-review" hidden>
 <summary>Review open tasks</summary>
 <p class="audit-note" id="task-help">Select the checks you’ve completed. Applying the change updates the full audit. You can undo the group in one step.</p>
+<details id="task-paste">
+<summary>Paste completed tasks from Markdown</summary>
+<p class="audit-note" id="task-paste-help">Check the client first. Reports omit names. Paste the matching Ownfirst report or just its task lines. Use [x] for completed tasks. This replaces your selection below.</p>
+<label for="task-markdown">Markdown task list</label>
+<textarea id="task-markdown" aria-describedby="task-paste-help" spellcheck="false" autocomplete="off"></textarea>
+<button type="button" class="text-button" id="select-completed">Select checked tasks</button>
+</details>
+<p class="audit-note" id="task-paste-status" role="status"></p>
 <div id="task-list"></div>
 <button type="button" class="secondary" id="review-tasks" aria-describedby="task-help" disabled>Mark selected as Reviewed</button>
 </details>

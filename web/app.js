@@ -42,6 +42,9 @@
   const reportView = document.getElementById('report-view');
   const taskStatus = document.getElementById('task-status');
   const taskReview = document.getElementById('task-review');
+  const taskPaste = document.getElementById('task-paste');
+  const taskMarkdown = document.getElementById('task-markdown');
+  const taskPasteStatus = document.getElementById('task-paste-status');
   const taskList = document.getElementById('task-list');
   const reviewTasks = document.getElementById('review-tasks');
   const editMatrix = document.getElementById('edit-matrix');
@@ -235,12 +238,15 @@
   }
 
   function updateTaskSelection() {
+    taskPasteStatus.textContent = '';
     const count = taskList.querySelectorAll('input:checked').length;
     reviewTasks.disabled = !count;
     reviewTasks.textContent = 'Mark selected as Reviewed' + (count ? ` (${count})` : '');
   }
 
   function showTaskReview(tasks = []) {
+    taskMarkdown.value = '';
+    taskPaste.open = false;
     taskReview.hidden = !tasks.length;
     if (taskReview.hidden) taskReview.open = false;
     // Rebuild the choices when the report or audit changes so hidden checks cannot stay selected.
@@ -261,6 +267,38 @@
   }
 
   taskList.addEventListener('change', updateTaskSelection);
+  taskMarkdown.addEventListener('input', () => { taskPasteStatus.textContent = ''; });
+  document.getElementById('select-completed').addEventListener('click', () => {
+    const report = selectedReport('md');
+    if (!report?.taskLines) return;
+    // Match against the exact visible export, including warnings and current marks.
+    const {header, taskLines} = report;
+    const positions = new Map(taskLines.map((line, index) => [line, index]));
+    const pasted = taskMarkdown.value.trim();
+    const body = pasted.startsWith(header) ? pasted.slice(header.length) : pasted;
+    const checked = new Set();
+    for (const line of body.split('\n')) {
+      if (!line.trim()) continue;
+      const key = line.replace(/^- \[[xX]\] /, '- [ ] ');
+      const index = positions.get(key);
+      if (index === undefined) {
+        taskPasteStatus.textContent = 'A line is repeated or doesn’t match this report. Check the filters and task text. Selection unchanged.';
+        return;
+      }
+      positions.delete(key);
+      if (key !== line) checked.add(index);
+    }
+    if (!checked.size) {
+      taskPasteStatus.textContent = 'No tasks marked [x]. Selection unchanged.';
+      return;
+    }
+    taskList.querySelectorAll('input').forEach((box, index) => { box.checked = checked.has(index); });
+    updateTaskSelection();
+    taskPasteStatus.textContent = `Selected ${checked.size} ${checked.size === 1 ? 'task' : 'tasks'}. Review the selection before applying it.`;
+    taskMarkdown.value = '';
+    taskPaste.open = false;
+    taskList.querySelector('input:checked').focus();
+  });
   reviewTasks.addEventListener('click', () => {
     const selected = new Set(Array.from(taskList.querySelectorAll('input:checked'), box => Number(box.value)));
     if (!selected.size) return;

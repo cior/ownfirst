@@ -45,10 +45,10 @@ export function statusReport(
       const emptyMessage = taskStatus ? `No checks marked ${taskStatus} in this selection.` : 'No open checks in this selection.';
       return {open, text: [...lines, emptyMessage].join('\n') + '\n', emptyMessage};
     }
-    for (const task of tasks) {
-      lines.push(`- [ ] **${platformLabel(task)} — ${markdownEscape(task.area)}** (${task.status}) ${markdownEscape(task.check)}`);
-    }
-    return {open, text: lines.join('\n') + '\n', tasks};
+    const header = lines.join('\n') + '\n';
+    const taskLines = tasks.map(task =>
+      `- [ ] **${platformLabel(task)} — ${markdownEscape(task.area)}** (${task.status}) ${markdownEscape(task.check)}`);
+    return {open, text: header + taskLines.join('\n') + '\n', tasks, header, taskLines};
   }
 
   const groups = new Map<string, PlatformStatus>();

@@ -25,6 +25,9 @@
   const mergeSelection = document.getElementById('merge-selection');
   const mergeUpdates = document.getElementById('merge-updates');
   const mergeChoices = document.getElementById('merge-choices');
+  const mergeQuestions = document.getElementById('merge-questions');
+  const mergeDraft = document.getElementById('merge-draft');
+  const copyDisagreements = document.getElementById('copy-disagreements');
   const auditArea = document.getElementById('audit-area');
   const auditStatus = document.getElementById('audit-status');
   const auditPlatforms = document.getElementById('audit-platforms');
@@ -523,10 +526,27 @@
     }
   }
 
+  function updateMergeQuestions(unresolved) {
+    mergeQuestions.hidden = copyDisagreements.disabled = !unresolved.length;
+    if (!unresolved.length) {
+      mergeDraft.value = '';
+      mergeQuestions.open = false;
+      return;
+    }
+    const lines = unresolved.map(({check, original, current, incoming}) => {
+      // Without a shared file, Pending is a comparison default, not a known original.
+      const start = teammateAudit.base ? `Original: ${original} · ` : '';
+      return `- ${check}\n  ${start}My mark: ${current} · Your mark: ${incoming}`;
+    });
+    mergeDraft.value = ['Which mark should we keep for each of these checks?', ...lines].join('\n\n');
+  }
+
   function updateMergeSummary({additions, conflicts, deferred} = mergePlan()) {
     const summary = document.getElementById('merge-summary');
     const details = document.getElementById('merge-details');
     const {base, choices, skipped, area} = teammateAudit;
+    const unresolved = conflicts.filter(({index}) => !choices.has(index));
+    updateMergeQuestions(unresolved);
     const selected = additions.filter(({index}) => !skipped.has(index));
     const count = selected.length;
     const omitted = additions.length - count;
@@ -534,7 +554,7 @@
     const heading = area ? `Proposed updates for ${area}` : 'Proposed updates across all areas';
     if (count) sections.push([heading, ...selected.map(({text}) => '- ' + text)].join('\n'));
     if (base) {
-      const remaining = conflicts.filter(({index}) => !choices.has(index)).length;
+      const remaining = unresolved.length;
       summary.textContent = `Uncontested updates: ${count} · Disagreements left to resolve: ${remaining} of ${conflicts.length}`;
       applyMerge.disabled = remaining > 0 || !(count || conflicts.length);
     } else {
@@ -563,6 +583,7 @@
     applyMerge.hidden = !base;
     applyMerge.disabled = fillPending.disabled = true;
     if (!teammateAudit) {
+      updateMergeQuestions([]);
       mergeSelection.open = false;
       mergeSelection.hidden = true;
       source.textContent = document.getElementById('merge-summary').textContent = '';
@@ -973,6 +994,7 @@
     download(reportText.value, 'text/markdown;charset=utf-8', `${name}${suffix}.md`);
   });
   copyQuestions.addEventListener('click', () => copy(followUpDraft));
+  copyDisagreements.addEventListener('click', () => copy(mergeDraft));
   copyChanges.addEventListener('click', () => copy(changes));
   document.getElementById('clear-comparison').addEventListener('click', () => {
     earlierAudit = undefined;

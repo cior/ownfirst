@@ -117,6 +117,19 @@ If two reviewers started from the same **partly completed** CSV, keep that origi
 
 For example, if you left billing at **Follow up** and your teammate changed it to **Reviewed**, the preview proposes **Reviewed**. If you changed it to **N/A**, you’ll need to choose between **N/A** and **Reviewed**. No changes take effect until you apply them.
 
+#### Ask about unresolved marks
+
+Open **Ask your teammate about unresolved marks** and choose **Copy unresolved questions** to prepare a message. For example, if you agree about ownership but still disagree about billing, the draft might read
+
+> Which mark should we keep for each of these checks?
+>
+> - Hosting (Unverified guidance) — Billing\
+>   Original: Follow up · My mark: N/A · Your mark: Reviewed
+
+The draft covers disagreements in the selected merge area, including those in returned assignments. It shows the original mark only after you load the shared original or sent assignment. Choosing a mark removes that question. Clear the choice to bring it back.
+
+The draft omits client and agency names, filenames and uncontested edits. Copying leaves the audit unchanged and sends nothing.
+
 ### From the command line
 
 Preview the changes to your copy first. Then repeat with `--out` to create a new CSV you can restore in the offline builder.

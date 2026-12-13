@@ -82,6 +82,11 @@ export function buildUi(platforms: Platform[]): string {
 <div id="merge-updates"></div>
 </details>
 <textarea id="merge-details" readonly aria-label="Proposed updates and disagreements"></textarea>
+<details id="merge-questions" hidden>
+<summary>Ask your teammate about unresolved marks</summary>
+<textarea id="merge-draft" readonly aria-label="Questions for your teammate"></textarea>
+<button type="button" class="text-button" id="copy-disagreements" disabled>Copy unresolved questions</button>
+</details>
 <div id="merge-choices"></div>
 <div class="actions">
 <button type="button" class="secondary" id="fill-pending" aria-describedby="merge-source merge-summary" disabled>Fill pending checks</button>

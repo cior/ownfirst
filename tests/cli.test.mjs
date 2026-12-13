@@ -953,6 +953,8 @@ test('offline sent assignment maps nonadjacent platforms, resolves conflicts and
   await sent([header, ...rows.reverse()].join('\n'));
   assert.match(get('#merge-source').textContent, /sent\.csv.*Assigned platforms only: Google Analytics 4, Hosting/);
   assert.match(get('#merge-choices').textContent, /Hosting .*Original: Follow up .*Yours: Pending .*Teammate: Reviewed/);
+  assert.match(get('#merge-draft').value, /Hosting \(Unverified guidance\) — Ownership\n  Original: Follow up · My mark: Pending · Your mark: Reviewed/);
+  assert.doesNotMatch(get('#merge-draft').value, /Google|Demo|\.csv/);
   assert.ok(get('#apply-merge').disabled && get('#sent-audit').hidden);
   assert.deepEqual(values(), before);
   const choice = get('#merge-choices select');
@@ -1107,6 +1109,55 @@ test('a shared original allows uncontested edits back to Pending without revivin
   assert.equal(await downloadAudit(window, get), mine);
   get('#apply-merge').click();
   assert.equal(await downloadAudit(window, get), theirs.replace('Reviewed', 'Pending'));
+});
+
+test('teammate questions include only unresolved marks in the chosen area without changing the audit', async t => {
+  const platforms = loadPlatforms().filter(p => p.id === 'hosting');
+  const {window, get, restore, merge, base, values} = await restoreFixture(t, platforms);
+  const blank = audit('csv', platforms);
+  window.confirm = () => true;
+  await restore(blank.replace('Pending', 'Reviewed').replace('Pending', 'N/A'));
+  const before = values();
+  await merge(blank.replaceAll('Pending', 'Follow up'));
+  const panel = get('#merge-questions');
+  const draft = get('#merge-draft');
+  const button = get('#copy-disagreements');
+  assert.ok(!panel.hidden && !button.disabled);
+  assert.match(draft.value, /Ownership\n  My mark: Reviewed · Your mark: Follow up/);
+  assert.match(draft.value, /Billing\n  My mark: N\/A · Your mark: Follow up/);
+  assert.doesNotMatch(draft.value, /Original|Pending|Access|Demo|\.csv/);
+  panel.open = true;
+  button.click();
+  assert.equal(window.document.activeElement, draft);
+  assert.equal(draft.selectionStart, 0);
+  assert.equal(draft.selectionEnd, draft.value.length);
+
+  await base(blank);
+  function select(selector, value) {
+    const input = get(selector);
+    input.value = value;
+    input.dispatchEvent(new window.Event('change'));
+  }
+  select('#merge-area', 'Billing');
+  panel.open = true;
+  let copied;
+  Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+  button.click();
+  assert.equal(copied, 'Which mark should we keep for each of these checks?\n\n' +
+    '- Hosting (Unverified guidance) — Billing\n  Original: Pending · My mark: N/A · Your mark: Follow up');
+  select('#merge-choices select', 'Follow up');
+  assert.ok(panel.hidden && button.disabled);
+  assert.equal(draft.value, '');
+  select('#merge-area', '');
+  assert.match(draft.value, /Ownership/);
+  assert.doesNotMatch(draft.value, /Billing|Access/);
+  assert.deepEqual(values(), before);
+  select('#merge-area', 'Billing');
+  select('#merge-choices select', '');
+  assert.equal(draft.value, copied);
+  await merge('invalid');
+  assert.ok(panel.hidden && button.disabled);
+  assert.equal(draft.value, '');
 });
 
 test('editing a disputed check resets its choice and dismissing a merge discards staged decisions', async t => {

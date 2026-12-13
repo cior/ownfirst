@@ -66,10 +66,15 @@ export function buildUi(platforms: Platform[]): string {
 <p id="restore-status" role="status"></p>
 <div id="merge-preview" hidden>
 <p class="audit-note" id="merge-source" tabindex="-1"></p>
+<div class="area-picker">
+<label for="merge-area">Area to merge</label>
+<select id="merge-area" aria-describedby="merge-area-help"><option value="">All areas</option></select>
+</div>
+<p class="audit-note" id="merge-area-help">Only the selected area can change. Other areas keep your marks, even when you disagree.</p>
 <p class="audit-note" id="merge-summary" role="status"></p>
 <details id="merge-selection" hidden>
 <summary>Choose updates</summary>
-<p class="audit-note">Clear a check to keep your mark. This list covers all areas. Resolve disagreements separately.</p>
+<p class="audit-note">Clear a check to keep your mark. Resolve disagreements separately.</p>
 <div class="actions">
 <button type="button" class="secondary" id="select-updates">Select all updates</button>
 <button type="button" class="secondary" id="clear-updates">Clear all updates</button>

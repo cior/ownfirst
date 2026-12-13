@@ -16,7 +16,7 @@
 #assignment fieldset,#question-selection,#recheck-selection,#report-selection,#comparison-selection{margin:12px 0}
 #question-status:empty,#report-status:empty{display:none}
 #return-help{margin-bottom:0}
-#merge-source{margin:0;overflow-wrap:anywhere}
+#merge-source{margin:0 0 12px;overflow-wrap:anywhere}
 #merge-selection{margin-bottom:12px}
 #merge-selection summary{font-size:13px;font-weight:650;cursor:pointer}
 #merge-updates{margin-top:8px;max-height:260px;overflow:auto}

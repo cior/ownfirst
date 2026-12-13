@@ -21,6 +21,7 @@
   const loadBase = document.getElementById('base-audit');
   const loadSent = document.getElementById('sent-audit');
   const applyMerge = document.getElementById('apply-merge');
+  const mergeArea = document.getElementById('merge-area');
   const mergeSelection = document.getElementById('merge-selection');
   const mergeUpdates = document.getElementById('merge-updates');
   const mergeChoices = document.getElementById('merge-choices');
@@ -224,6 +225,7 @@
 
   for (const {area} of auditItems) {
     auditArea.add(new Option(area, area));
+    mergeArea.add(new Option(area, area));
     comparisonArea.add(new Option(area, area));
     reportArea.add(new Option(area, area));
     questionArea.add(new Option(area, area));
@@ -404,16 +406,27 @@
     if (rows.length) download(auditCsv(rows), 'text/csv;charset=utf-8', 'ownfirst-assignment.csv');
   });
 
+  mergeArea.addEventListener('change', () => {
+    if (!teammateAudit) return;
+    teammateAudit.area = mergeArea.value;
+    updateMergePreview();
+  });
+
   function mergePlan() {
     const additions = [];
     const conflicts = [];
-    const {base, choices} = teammateAudit;
+    let deferred = 0;
+    const {base, choices, area} = teammateAudit;
     const marks = auditRows.map((row, index) => {
       const incoming = teammateAudit.marks.get(row);
       if (incoming === undefined) return row.status;
       // Without a shared original, only a pending check can take an incoming mark.
       const original = base ? base.marks.get(row) : 'Pending';
-      const decision = mergeDecision(original, row.status, incoming);
+      const decision = mergeDecision(original, row, incoming, area);
+      if (decision === 'defer') {
+        deferred++;
+        return row.status;
+      }
       if (decision === 'keep') return row.status;
       const warning = row.unverified ? ' (Unverified guidance)' : '';
       const check = `${row.platform}${warning} — ${row.area}`;
@@ -424,7 +437,7 @@
       conflicts.push({index, check, original, current: row.status, incoming});
       return choices.get(index) ?? row.status;
     });
-    return {marks, additions, conflicts};
+    return {marks, additions, conflicts, deferred};
   }
 
   function showUpdates(additions) {
@@ -479,15 +492,16 @@
     }
   }
 
-  function updateMergeSummary({additions, conflicts} = mergePlan()) {
+  function updateMergeSummary({additions, conflicts, deferred} = mergePlan()) {
     const summary = document.getElementById('merge-summary');
     const details = document.getElementById('merge-details');
-    const {base, choices, skipped} = teammateAudit;
+    const {base, choices, skipped, area} = teammateAudit;
     const selected = additions.filter(({index}) => !skipped.has(index));
     const count = selected.length;
     const omitted = additions.length - count;
     const sections = [];
-    if (count) sections.push(['Proposed updates across all areas', ...selected.map(({text}) => '- ' + text)].join('\n'));
+    const heading = area ? `Proposed updates for ${area}` : 'Proposed updates across all areas';
+    if (count) sections.push([heading, ...selected.map(({text}) => '- ' + text)].join('\n'));
     if (base) {
       const remaining = conflicts.filter(({index}) => !choices.has(index)).length;
       summary.textContent = `Uncontested updates: ${count} · Disagreements left to resolve: ${remaining} of ${conflicts.length}`;
@@ -500,6 +514,7 @@
       fillPending.disabled = !count;
     }
     if (omitted) summary.textContent += ` · Skipped: ${omitted}`;
+    if (area) summary.textContent += ` · Edits outside this area: ${deferred}`;
     details.value = sections.join('\n\n');
     details.hidden = !sections.length;
   }
@@ -507,6 +522,7 @@
   function updateMergePreview() {
     const source = document.getElementById('merge-source');
     mergePreview.hidden = !teammateAudit;
+    mergeArea.value = teammateAudit?.area ?? '';
     mergeChoices.replaceChildren();
     mergeUpdates.replaceChildren();
     const base = teammateAudit?.base;
@@ -708,6 +724,7 @@
         teammateAudit = teammate ? {...teammate, base: snapshot} : {
           ...snapshot,
           assignment: mode === 'assignment' ? [...new Set(rows.map(row => row.platform))].join(', ') : '',
+          area: '',
           skipped: new Set(),
           choices: new Map()
         };

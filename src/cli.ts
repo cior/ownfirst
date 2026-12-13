@@ -18,8 +18,8 @@ ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-n
 ownfirst questions --current FILE [--since FILE | --reminders FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
 ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [${comparisonFlags.join(' | ')}]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
-ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--out FILE]
-ownfirst merge --sent FILE --current FILE --teammate FILE --platforms ga4,gtm [--out FILE]
+ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--area AREA] [--out FILE]
+ownfirst merge --sent FILE --current FILE --teammate FILE --platforms ga4,gtm [--area AREA] [--out FILE]
 ownfirst validate [--check-links]
 
 Offline by default. Guidance is a starting point; confirm platform permissions for the actual work.`;
@@ -48,7 +48,7 @@ async function main(args:string[]):Promise<number>{
    questions: ['--current', '--since', '--reminders', '--platforms', '--area'],
    compare: ['--earlier', '--current', '--platforms', '--area', '--format', ...comparisonFlags],
    extract: ['--current', '--platforms', '--out'],
-   merge: ['--base', '--sent', '--current', '--teammate', '--platforms', '--out'],
+   merge: ['--base', '--sent', '--current', '--teammate', '--platforms', '--area', '--out'],
    validate: ['--check-links']
  };
  if (!Object.hasOwn(allowed, command)) throw new Error(`Unknown command: ${command}`);
@@ -128,15 +128,16 @@ async function main(args:string[]):Promise<number>{
    const source = '--sent' in flags
      ? {sent: requireString('--sent'), platforms: names()}
      : {full: requireString('--base'), platforms: '--platforms' in flags ? names() : undefined};
-   const report = mergeAudits(source, requireString('--current'), requireString('--teammate'), ps.flatMap(platformAudit));
+   const report = mergeAudits(source, requireString('--current'), requireString('--teammate'), ps.flatMap(platformAudit), area);
+   const scope = area ? [`Area: ${area} · Edits outside this area: ${report.deferred}`] : [];
    const output = '--out' in flags ? requireString('--out') : undefined;
    if (report.conflicts.length) {
-     console.log(['Conflicting edits. No CSV written.', ...report.conflicts].join('\n'));
+     console.log(['Conflicting edits. No CSV written.', ...scope, ...report.conflicts].join('\n'));
      return 1;
    }
    if (output) writeAuditFile(output, report.csv);
    console.log([output ? 'Wrote merged CSV.' : 'Preview only. Use --out to save a new CSV.',
-     `Changes to your copy: ${report.changes.length}`, ...report.changes].join('\n'));
+     ...scope, `Changes to your copy: ${report.changes.length}`, ...report.changes].join('\n'));
    return 0;
  }
  if (command === 'audit') {

@@ -96,7 +96,7 @@ Choose **All areas** and **All statuses** to return to the platforms you had ope
 
 Start with the same platforms and split the review by area. For example, you can review billing while a teammate checks ownership. Have your teammate download their complete audit CSV.
 
-Choose **Preview teammate CSV** and check that the file belongs to this client. The CSV contains no client name. Review the proposed updates across all areas, even if you’re viewing just one. **Close preview** leaves your checklist as it is.
+Choose **Preview teammate CSV** and check that the file belongs to this client. The CSV contains no client name. The preview starts with all areas, even if your checklist shows just one. **Close preview** leaves your checklist as it is.
 
 Open **Choose updates** to accept just part of a teammate’s work. For example, if they reviewed ownership and billing but you still need to confirm billing, clear the billing check. All proposed updates start selected. For a long list, choose **Clear all updates** and select the few you want. The preview counts skipped checks and lists only the updates you selected.
 
@@ -112,8 +112,8 @@ If two reviewers started from the same **partly completed** CSV, keep that origi
 
 1. Start with your own marks on screen. Choose **Preview teammate CSV** and select their edited copy.
 2. Choose **Load shared original** before filling any pending checks. Select the unchanged CSV you both started from. This lets the builder tell who changed each check, even if someone moved it back to **Pending**.
-3. Review the proposed updates across all areas. Under **Choose updates**, clear any uncontested edits you want to skip. This also works for returned assignments. Where both of you edited a check differently, compare the original with both answers and choose yours or your teammate’s. Editing a disputed check in the checklist resets that choice.
-4. Choose **Apply merged marks** once every disagreement has an answer. Then **Download audit CSV** to save the result. **Close preview** discards the proposed changes and your choices.
+3. Review the proposed updates. Under **Choose updates**, clear any uncontested edits you want to skip. This also works for returned assignments. Where both of you edited a check differently, compare the original with both answers and choose yours or your teammate’s. Editing a disputed check in the checklist resets that choice.
+4. Choose **Apply merged marks** once every disagreement in the selected area has an answer. Then **Download audit CSV** to save the result. **Close preview** discards the proposed changes and your choices.
 
 For example, if you left billing at **Follow up** and your teammate changed it to **Reviewed**, the preview proposes **Reviewed**. If you changed it to **N/A**, you’ll need to choose between **N/A** and **Reviewed**. No changes take effect until you apply them.
 
@@ -131,6 +131,18 @@ Your own independent edits also carry over. Matching edits count once. A change 
 If you both changed the same check differently, the command lists each conflict with all three marks, writes nothing and exits with code 1. Agree on a mark, update both working copies to match and run the command again. Leave the base unchanged.
 
 Successful previews and saves exit with code 0. Invalid inputs, mismatched platform lists and attempts to overwrite a file exit with code 2. The same 128 KB limit and spreadsheet rules apply to each input.
+
+### Merge one area at a time
+
+Suppose a teammate confirmed billing, but you disagree about ownership. In the teammate preview, choose **Billing** under **Area to merge**. You can now apply the billing updates while keeping your own ownership marks. The preview counts edits outside billing, including disagreements. Switch back to **All areas** to see them before applying.
+
+The same selection works with **Fill pending checks** and returned assignments. Loading the original keeps your selection. Applying a merge closes the preview. To review another area later, reopen the teammate’s file and load the same original.
+
+```sh
+node dist/cli.js merge --base base.csv --current mine.csv --teammate theirs.csv --area billing --out combined.csv
+```
+
+Use `--area` with either `--base` or `--sent`. Every input still needs complete, valid rows. Only disagreements in the chosen area block the save. The output contains your full audit with all other marks unchanged. Omit `--area` to merge all areas.
 
 ### Share only selected platforms with a reviewer
 

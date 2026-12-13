@@ -272,6 +272,44 @@ test('merge previews only incoming changes and writes a restorable CSV in templa
   assert.equal(fs.readFileSync(teammate, 'utf8'), sorted);
 });
 
+test('merge --area keeps other marks, counts excluded edits and still validates every row', t => {
+  const {base, current, teammate, output, merge, marked} = mergeFiles(t);
+  fs.writeFileSync(base, marked('Pending', 'Reviewed'));
+  fs.writeFileSync(current, marked('Reviewed', 'Reviewed', 'Pending', 'N/A', 'Reviewed'));
+  const theirs = marked('Follow up', 'Pending', 'Reviewed', 'N/A');
+  fs.writeFileSync(teammate, theirs.replace('Follow up', 'Invalid'));
+  assert.equal(merge('--area', 'billing', '--out', output).status, 2);
+  fs.writeFileSync(teammate, theirs);
+  assert.equal(merge('--area', 'unknown', '--out', output).status, 2);
+  const conflict = merge('--area', 'ownership', '--out', output);
+  assert.equal(conflict.status, 1);
+  assert.match(conflict.stdout, /Area: Ownership .*Edits outside this area: 2/);
+  assert.doesNotMatch(conflict.stdout, /Billing|Access/);
+  const preview = merge('--area', ' Billing ');
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Area: Billing .*Edits outside this area: 2/);
+  assert.match(preview.stdout, /Billing: Reviewed → Pending/);
+  assert.doesNotMatch(preview.stdout, /Ownership|Access/);
+  assert.equal(fs.existsSync(output), false);
+  assert.equal(merge('--area', 'billing', '--out', output).status, 0);
+  assert.equal(fs.readFileSync(output, 'utf8'), marked('Reviewed', 'Pending', 'Pending', 'N/A', 'Reviewed'));
+});
+
+test('merge --sent limits incoming edits to the assigned platform and chosen area together', t => {
+  const {base, current, teammate, output, marked} = mergeFiles(t);
+  const hosting = audit('csv', loadPlatforms().filter(p => p.id === 'hosting'));
+  fs.writeFileSync(base, hosting);
+  fs.writeFileSync(current, marked('N/A', 'Reviewed', 'Pending', 'Pending', 'Pending', 'Pending', 'Reviewed'));
+  fs.writeFileSync(teammate, hosting.replace('Pending', 'N/A').replace('Pending', 'Follow up'));
+  const result = run('merge', '--sent', base, '--current', current, '--teammate', teammate,
+    '--platforms', 'hosting', '--area', 'billing', '--out', output);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Hosting \(Unverified guidance\) — Billing: Pending → Follow up/);
+  assert.doesNotMatch(result.stdout, /Ownership|Analytics/);
+  assert.equal(fs.readFileSync(output, 'utf8'),
+    marked('N/A', 'Reviewed', 'Pending', 'Pending', 'Pending', 'Pending', 'Reviewed', 'Follow up'));
+});
+
 test('merge reports every disagreement and withholds even uncontested edits until resolved', t => {
   const {base, current, teammate, output, merge, marked} = mergeFiles(t);
   fs.writeFileSync(base, marked('Follow up', 'Reviewed'));
@@ -1135,6 +1173,50 @@ test('invalid or stale originals cannot apply a teammate preview, including duri
   await base(blank);
   assert.ok(get('#apply-merge').disabled);
   assert.equal(values()[0], 'N/A');
+});
+
+test('offline area selection limits fills, survives loading the original and excludes hidden choices', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, merge, base, restore} = await restoreFixture(t, platforms);
+  const {marked} = mergeFiles(t);
+  const mine = marked('Reviewed');
+  const theirs = marked('N/A', 'Reviewed', 'Follow up');
+  window.confirm = () => true;
+  await restore(mine);
+  await merge(theirs);
+  const area = get('#merge-area');
+  function choose(value) {
+    area.value = value;
+    area.dispatchEvent(new window.Event('change'));
+  }
+  choose('Billing');
+  assert.match(get('#merge-summary').textContent, /fill: 1 .*Disagreements: 0 .*Edits outside this area: 2/);
+  assert.doesNotMatch(get('#merge-details').value, /Ownership|Access/);
+  get('#fill-pending').click();
+  assert.equal(await downloadAudit(window, get), marked('Reviewed', 'Reviewed'));
+  get('#undo-audit').click();
+  await base(marked());
+  assert.equal(area.value, 'Billing');
+  assert.equal(get('#apply-merge').disabled, false);
+  get('#clear-updates').click();
+  choose('Ownership');
+  assert.ok(get('#apply-merge').disabled);
+  const choice = get('#merge-choices select');
+  choice.value = 'N/A';
+  choice.dispatchEvent(new window.Event('change'));
+  choose('');
+  assert.equal(get('#merge-choices select').value, 'N/A');
+  assert.match(get('#merge-summary').textContent, /updates: 1 .*resolve: 0 of 1 .*Skipped: 1/);
+  choose('Billing');
+  assert.ok(get('#apply-merge').disabled);
+  get('#select-updates').click();
+  get('#apply-merge').click();
+  assert.equal(await downloadAudit(window, get), marked('Reviewed', 'Reviewed'));
+  get('#undo-audit').click();
+  assert.equal(await downloadAudit(window, get), mine);
+  await merge(theirs);
+  assert.equal(area.value, '');
+  assert.match(get('#merge-summary').textContent, /fill: 2 .*Disagreements: 1/);
 });
 
 test('choosing updates fills only selected pending checks and keeps skipped checks available', async t => {

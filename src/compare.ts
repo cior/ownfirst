@@ -2,7 +2,7 @@ import type { AuditRow } from './core.js';
 import { platformLabel, readAuditFile } from './snapshot.js';
 
 // Both inputs contain complete platforms with checks in template order.
-export function compareAuditRows(earlier: AuditRow[], current: AuditRow[], platforms?: string[]) {
+export function compareAuditRows(earlier: AuditRow[], current: AuditRow[], platforms?: string[], areaFilter = '') {
   function byPlatform(rows: AuditRow[]) {
     const groups = new Map<string, AuditRow[]>();
     for (const row of rows) {
@@ -35,8 +35,9 @@ export function compareAuditRows(earlier: AuditRow[], current: AuditRow[], platf
       added.push({platform, unverified: rows[0]!.unverified});
       continue;
     }
-    comparedChecks += rows.length;
     for (const [index, {area, status, unverified}] of rows.entries()) {
+      if (areaFilter && area !== areaFilter) continue;
+      comparedChecks++;
       const from = previous[index]!.status;
       const check = {platform, area, from, to: status, unverified};
       if (from !== status) changes.push(check);
@@ -56,24 +57,28 @@ export function openCheckLines(checks: ReturnType<typeof compareAuditRows>['stil
   });
 }
 
-export function compareAudits(earlier: string, current: string, template: AuditRow[], format: 'md' | 'json', filter?: 'stillOpen' | 'reopened', platforms?: string[]): string {
+export function compareAudits(earlier: string, current: string, template: AuditRow[], format: 'md' | 'json', filter?: 'stillOpen' | 'reopened', platforms?: string[], areaFilter = ''): string {
   const {stillOpen, reopened, ...report} = compareAuditRows(
-    readAuditFile(earlier, 'earlier', template), readAuditFile(current, 'current', template), platforms);
+    readAuditFile(earlier, 'earlier', template), readAuditFile(current, 'current', template), platforms, areaFilter);
   const {comparedChecks, selectedPlatformsOnly, added, removed, changes} = report;
   const scope = selectedPlatformsOnly ? ['Selected platforms only.', ''] : [];
+  const area = areaFilter || undefined;
+  if (area) scope.push(`Area: ${area}`, '');
+  const shared = `${comparedChecks} shared ${comparedChecks === 1 ? 'check' : 'checks'}`;
   if (filter) {
     const checks = filter === 'reopened' ? reopened : stillOpen;
-    if (format === 'json') return JSON.stringify({version: 1, comparedChecks, selectedPlatformsOnly, [filter]: checks}, null, 2) + '\n';
+    if (format === 'json') return JSON.stringify({version: 1, area, comparedChecks, selectedPlatformsOnly, [filter]: checks}, null, 2) + '\n';
     const title = filter === 'reopened' ? 'Reopened checks' : 'Open in both reviews';
-    const description = filter === 'reopened' ? 'reopened' : 'were open in both reviews';
+    const description = filter === 'reopened' ? 'reopened'
+      : `${checks.length === 1 ? 'was' : 'were'} open in both reviews`;
     const lines = [`# ${title}`, '', ...scope,
-      comparedChecks ? `${checks.length} of ${comparedChecks} shared checks ${description}.` : 'No platforms in common.'];
+      comparedChecks ? `${checks.length} of ${shared} ${description}.` : 'No platforms in common.'];
     if (checks.length) lines.push('', ...openCheckLines(checks, platformLabel));
     return lines.join('\n') + '\n';
   }
-  if (format === 'json') return JSON.stringify({version: 1, ...report}, null, 2) + '\n';
+  if (format === 'json') return JSON.stringify({version: 1, area, ...report}, null, 2) + '\n';
   const lines = ['# Audit changes', '', ...scope,
-    comparedChecks ? `${changes.length} of ${comparedChecks} shared checks changed.` : 'No platforms in common.'];
+    comparedChecks ? `${changes.length} of ${shared} changed.` : 'No platforms in common.'];
   if (added.length) lines.push('', '## Added to the audit', '', ...added.map(item => `- ${platformLabel(item)}`));
   if (removed.length) lines.push('', '## Removed from the audit', '', ...removed.map(item => `- ${platformLabel(item)}`));
   if (changes.length) lines.push('', '## Changed checks', '',

@@ -12,6 +12,7 @@
   const questionArea = document.getElementById('question-area');
   const copyQuestions = document.getElementById('copy-follow-up');
   const changes = document.getElementById('changes');
+  const comparisonArea = document.getElementById('comparison-area');
   const comparisonPlatforms = document.getElementById('comparison-platforms');
   const copyChanges = document.getElementById('copy-changes');
   const restoreStatus = document.getElementById('restore-status');
@@ -217,6 +218,7 @@
 
   for (const {area} of auditItems) {
     auditArea.add(new Option(area, area));
+    comparisonArea.add(new Option(area, area));
     reportArea.add(new Option(area, area));
     questionArea.add(new Option(area, area));
     recheckArea.add(new Option(area, area));
@@ -288,16 +290,21 @@
     }));
     updateComparison();
   }
-  comparisonPlatforms.addEventListener('change', () => {
-    actionStatus.textContent = '';
-    updateComparison();
-  });
+  for (const picker of [comparisonPlatforms, comparisonArea]) {
+    picker.addEventListener('change', () => {
+      actionStatus.textContent = '';
+      updateComparison();
+    });
+  }
 
   function updateComparison() {
     updateFollowUp();
     document.getElementById('comparison').hidden = !earlierAudit;
     const summary = document.getElementById('comparison-summary');
-    if (!earlierAudit) comparisonPlatforms.replaceChildren();
+    if (!earlierAudit) {
+      comparisonPlatforms.replaceChildren();
+      comparisonArea.value = '';
+    }
     const ids = selectedIds(comparisonPlatforms);
     if (!earlierAudit || !ids.size) {
       summary.textContent = earlierAudit ? 'Select a platform to compare.' : '';
@@ -309,10 +316,11 @@
     }
     const names = DATA.platforms.filter(p => ids.has(p.id)).map(p => p.name);
     const {comparedChecks, selectedPlatformsOnly, added, removed, changes: edits, stillOpen, reopened} =
-      compareAuditRows(earlierAudit.rows, auditRows, names);
+      compareAuditRows(earlierAudit.rows, auditRows, names, comparisonArea.value);
     const scope = selectedPlatformsOnly ? ['Selected platforms only.'] : [];
+    if (comparisonArea.value) scope.push(`Area: ${comparisonArea.value}`);
     const count = comparedChecks
-      ? `${edits.length} of ${comparedChecks} shared checks changed`
+      ? `${edits.length} of ${comparedChecks} shared ${comparedChecks === 1 ? 'check' : 'checks'} changed`
       : 'No platforms in common';
     summary.textContent = [`Compared with ${earlierAudit.name}`, ...scope, count].join(' · ');
     if (comparedChecks) summary.textContent += ` · ${stillOpen.length} open in both reviews · ${reopened.length} reopened`;

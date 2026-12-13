@@ -239,6 +239,19 @@ node dist/cli.js compare --earlier january.csv --current march.csv --platforms h
 
 Use `--platforms` with the full comparison, `--reopened` or `--still-open`. Each ID must appear in at least one file. The CLI validates both complete files before comparing the selected platforms in the order requested. JSON includes `"selectedPlatformsOnly": true` when you omit a platform.
 
+### Compare one area
+
+For a finance meeting, choose **Compare earlier CSV** and select **Billing** under **Area to compare**. The summary and all three copy buttons now cover billing checks only. You can also narrow the platform list. For example, with two shared platforms, the comparison counts two billing checks instead of twelve checks across all areas.
+
+Added and removed platforms still appear in **Copy changes**. They contribute no shared checks. The checklist, status report and client questions keep their own settings. Loading another earlier CSV resets the comparison to **All areas**.
+
+```sh
+node dist/cli.js compare --earlier january.csv --current march.csv --area billing
+node dist/cli.js compare --earlier january.csv --current march.csv --area billing --platforms ga4,hosting --reopened --format json
+```
+
+Use `--area` with `ownership`, `billing`, `access`, `security`, `offboarding` or `evidence`. It works with the full comparison, `--still-open` and `--reopened`. Both CSVs must pass validation in every area. JSON includes the selected `area` even when no checks match.
+
 ### Find checks open in both reviews
 
 If billing was **Follow up** last month and is still **Follow up** today, it won’t appear in the change list. Choose **Compare earlier CSV** and expand **Open in both reviews** to see it. Use **Copy open checks** to take that list into a meeting. The list updates as you edit marks and disappears when there are no matches.

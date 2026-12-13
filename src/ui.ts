@@ -141,6 +141,11 @@ export function buildUi(platforms: Platform[]): string {
 <div id="comparison-platforms" class="platforms"></div>
 <p class="audit-note">Choose which platforms to include in all three comparison lists. Your checklist and client questions stay unchanged.</p>
 </fieldset>
+<div class="area-picker">
+<label for="comparison-area">Area to compare</label>
+<select id="comparison-area" aria-describedby="comparison-help"><option value="">All areas</option></select>
+</div>
+<p class="audit-note" id="comparison-help">This limits the checks in all three lists. Added and removed platforms still appear in the change list.</p>
 <p class="audit-note" id="comparison-summary" role="status"></p>
 <textarea id="changes" readonly aria-label="Platform and check changes since the earlier CSV"></textarea>
 <div class="actions">

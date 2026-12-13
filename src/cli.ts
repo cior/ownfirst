@@ -14,7 +14,7 @@ ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [--fail-on-open]
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--since FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
-ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--format md|json] [--still-open | --reopened]
+ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [--still-open | --reopened]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
 ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--out FILE]
 ownfirst merge --sent FILE --current FILE --teammate FILE --platforms ga4,gtm [--out FILE]
@@ -44,7 +44,7 @@ async function main(args:string[]):Promise<number>{
    status: ['--current', '--platforms', '--area', '--format', '--fail-on-open'],
    recheck: ['--current', '--platforms', '--area', '--include-na', '--out'],
    questions: ['--current', '--since', '--platforms', '--area'],
-   compare: ['--earlier', '--current', '--platforms', '--format', '--still-open', '--reopened'],
+   compare: ['--earlier', '--current', '--platforms', '--area', '--format', '--still-open', '--reopened'],
    extract: ['--current', '--platforms', '--out'],
    merge: ['--base', '--sent', '--current', '--teammate', '--platforms', '--out'],
    validate: ['--check-links']
@@ -67,15 +67,15 @@ async function main(args:string[]):Promise<number>{
      return platform;
    });
  };
+ let area = '';
+ if ('--area' in flags) {
+   const requested = requireString('--area').trim().toLowerCase();
+   const match = auditItems.find(item => item.area.toLowerCase() === requested);
+   if (!match) throw new Error(`Choose an area from ${auditItems.map(item => item.area).join(', ')}`);
+   area = match.area;
+ }
  if (command === 'questions' || command === 'recheck' || command === 'status') {
    const rows = readAuditFile(requireString('--current'), 'current', ps.flatMap(platformAudit));
-   let area = '';
-   if ('--area' in flags) {
-     const requested = requireString('--area').trim().toLowerCase();
-     const match = auditItems.find(item => item.area.toLowerCase() === requested);
-     if (!match) throw new Error(`Choose an area from ${auditItems.map(item => item.area).join(', ')}`);
-     area = match.area;
-   }
    const selected = '--platforms' in flags ? selectAuditRows(rows, selectPlatforms().map(p => p.name)) : rows;
    if (command === 'status') {
      const format = flags['--format'] ?? 'md';
@@ -104,7 +104,7 @@ async function main(args:string[]):Promise<number>{
    if (flags['--still-open'] && flags['--reopened']) throw new Error('Choose either --still-open or --reopened');
    const filter = flags['--reopened'] ? 'reopened' : flags['--still-open'] ? 'stillOpen' : undefined;
    process.stdout.write(compareAudits(requireString('--earlier'), requireString('--current'),
-     ps.flatMap(platformAudit), format, filter, '--platforms' in flags ? selectPlatforms().map(p => p.name) : undefined));
+     ps.flatMap(platformAudit), format, filter, '--platforms' in flags ? selectPlatforms().map(p => p.name) : undefined, area));
    return 0;
  }
  if (command === 'extract') {

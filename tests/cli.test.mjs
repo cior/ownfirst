@@ -479,6 +479,46 @@ function sortedHostingCsv(other, marks) {
   return [header, ...marked.reverse()].join('\n');
 }
 
+test('compare --area narrows all reports after validating both complete audits', t => {
+  const {earlier, current, compare} = comparisonFiles(t);
+  const before = sortedHostingCsv('ga4', ['Reviewed', 'N/A', 'Reviewed', 'Pending', 'Reviewed', 'Pending']);
+  const after = sortedHostingCsv('gtm', ['Follow up', 'Pending', 'Pending', 'Pending', 'Pending', 'Pending']);
+  fs.writeFileSync(earlier, before);
+  fs.writeFileSync(current, after);
+  const billing = (...args) => compare('--area', ' BILLING ', ...args);
+  const md = billing();
+  assert.equal(md.status, 0, md.stderr);
+  assert.match(md.stdout, /Area: Billing\n\n1 of 1 shared check changed/);
+  assert.match(md.stdout, /Google Tag Manager[\s\S]*Google Analytics 4[\s\S]*Billing: N\/A → Pending/);
+  assert.doesNotMatch(md.stdout, /Ownership|Access|Offboarding/);
+  const reopened = billing('--reopened', '--platforms', 'hosting', '--format', 'json');
+  assert.deepEqual(JSON.parse(reopened.stdout), {
+    version: 1, area: 'Billing', selectedPlatformsOnly: true, comparedChecks: 1,
+    reopened: [{platform: 'Hosting', area: 'Billing', from: 'N/A', to: 'Pending', unverified: true}]
+  });
+  assert.deepEqual(JSON.parse(billing('--still-open', '--format', 'json').stdout).stillOpen, []);
+  const open = compare('--area', 'evidence', '--still-open');
+  assert.match(open.stdout, /1 of 1 shared check was open in both reviews/);
+  assert.doesNotMatch(open.stdout, /Security/);
+  const disjoint = billing('--platforms', 'ga4,gtm', '--format', 'json');
+  const report = JSON.parse(disjoint.stdout);
+  assert.equal(report.area, 'Billing');
+  assert.equal(report.comparedChecks, 0);
+  assert.equal(report.added.length, 1);
+  assert.equal(report.removed.length, 1);
+  function reject(result) {
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /sample-|invalid-cell/);
+  }
+  reject(compare('--area', 'unknown'));
+  for (const [file, text] of [[earlier, before], [current, after]]) {
+    fs.writeFileSync(file, text.replace('Pending', 'invalid-cell'));
+    reject(billing('--format', 'json'));
+    fs.writeFileSync(file, text);
+  }
+});
+
 test('compare --still-open includes unchanged and switched open marks only on shared platforms', t => {
   const {earlier, current, compare} = comparisonFiles(t);
   const platforms = loadPlatforms();
@@ -1869,6 +1909,46 @@ test('offline comparison limits all copies to selected platforms without changin
   assert.match(get('#changes').value, /Meta[\s\S]*Google Tag Manager/);
   get('#clear-comparison').click();
   assert.equal(get('#comparison-platforms').childElementCount, 0);
+});
+
+test('offline area comparison updates all copies, clears stale lists and resets on reload', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, compare, values} = await restoreFixture(t, platforms);
+  const earlier = audit('csv', platforms).replace('Pending', 'Reviewed').replace('Pending', 'N/A');
+  await compare(earlier);
+  const original = values();
+  const report = get('#report-text').value;
+  const picker = get('#comparison-area');
+  const choose = area => {
+    picker.value = area;
+    picker.dispatchEvent(new window.Event('change'));
+  };
+  choose('Billing');
+  assert.match(get('#comparison-summary').textContent, /1 of 2 shared checks changed · 1 open in both reviews · 1 reopened/);
+  let copied;
+  Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+  for (const id of ['changes', 'still-open', 'reopened']) {
+    copied = '';
+    get('#copy-' + id).click();
+    assert.match(copied, /Area: Billing\n- .* — Billing:/);
+    assert.doesNotMatch(copied, /Ownership|Evidence|Access|Security|Offboarding|review\.csv|Demo/);
+  }
+  get('#comparison-platforms input[value=ga4]').click();
+  assert.match(get('#still-open-list').value, /Selected platforms only\.\nArea: Billing\n- Hosting/);
+  assert.equal(get('#reopened-list').value, '');
+  assert.equal(get('#changes').value, '');
+  assert.deepEqual(values(), original);
+  assert.equal(get('#report-text').value, report);
+  const billing = window.document.querySelectorAll('#audit-platforms select')[7];
+  billing.value = 'Reviewed';
+  billing.dispatchEvent(new window.Event('change'));
+  assert.equal(get('#still-open-list').value, '');
+  assert.match(get('#changes').value, /Billing: Pending → Reviewed/);
+  get('#undo-audit').click();
+  assert.match(get('#comparison-summary').textContent, /0 of 1 shared check changed/);
+  await compare(earlier);
+  assert.equal(picker.value, '');
+  assert.match(get('#comparison-summary').textContent, /2 of 12 shared checks changed/);
 });
 
 test('disjoint audits can be compared but cannot replace or merge marks', async t => {

@@ -352,6 +352,10 @@ In **Share audit status**, set **Report type** to **Side-by-side table**. Each r
 | Ownership | Reviewed | Pending |
 | Billing | Follow up | N/A |
 
+To work across platforms during a review, choose **Edit marks in this table**. Select a cell to see the full check. For example, changing Hosting billing from **N/A** to **Follow up** updates the checklist and the client questions immediately, even if your checklist shows only ownership. Use **Undo mark** to reverse one edit.
+
+Clear the checkbox to return to a read-only table. Switching report types or clearing every platform also turns editing off. **Download audit CSV** saves the full audit, including platforms outside the table.
+
 Choose **Copy report** or **Download report (.md)** to share the table with totals for your selection. If the destination doesn’t render Markdown tables, the offline preview still shows the cells side by side.
 
 ```sh

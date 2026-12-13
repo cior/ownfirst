@@ -39,7 +39,12 @@
 #report-matrix td[data-mark="Follow up"]{background:#fff1df;color:#744518;font-weight:700}
 #report-matrix td[data-mark="Reviewed"]{background:#eef7ee;color:#2f684b}
 #report-matrix td[data-mark="N/A"]{color:#5e6963}
-#report-matrix:not([hidden]) + #report-text{height:100px;white-space:pre}
+#matrix-edit-option{margin-top:12px;cursor:pointer}
+#edit-matrix{accent-color:#355f4c;vertical-align:middle}
+#matrix-check{margin:8px 0}
+#report-matrix select{width:100%;min-width:102px;background:transparent;color:inherit;border:1px solid #96ad9a;border-radius:5px;padding:6px;font:inherit;scroll-margin-left:110px}
+#report-matrix select:focus{outline:2px solid #284e3d;outline-offset:1px}
+#report-matrix:not([hidden]) ~ #report-text{height:100px;white-space:pre}
 #comparison-summary{margin:0;overflow-wrap:anywhere}
 #changes{height:165px}
 #audit-platforms details{border-top:1px solid #e1e8df;padding:12px 0}

@@ -40,6 +40,8 @@
   const reportPlatforms = document.getElementById('report-platforms');
   const reportArea = document.getElementById('report-area');
   const reportView = document.getElementById('report-view');
+  const editMatrix = document.getElementById('edit-matrix');
+  const matrixCheck = document.getElementById('matrix-check');
   const copyReport = document.getElementById('copy-report');
   const downloadReport = document.getElementById('download-report');
   const reportText = document.getElementById('report-text');
@@ -157,8 +159,36 @@
     }
   }
 
-  function showReportTable(matrix) {
+  function markPicker(row) {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', `${row.platform} — ${row.area} status`);
+    for (const status of statuses) select.add(new Option(status, status));
+    select.value = row.status;
+    select.addEventListener('change', () => {
+      const index = auditRows.indexOf(row);
+      if (select.isConnected && index !== -1 && row.status !== select.value) {
+        editMarks('mark', [{index, before: row.status, after: select.value}]);
+      }
+    });
+    return select;
+  }
+
+  function showReportTable(matrix, markChanges) {
     const region = document.getElementById('report-matrix');
+    // Updating existing controls preserves keyboard focus and horizontal scroll.
+    if (markChanges && editMatrix.checked) {
+      for (const {index} of markChanges) {
+        const select = region.querySelector(`select[data-index="${index}"]`);
+        if (!select) continue;
+        select.value = auditRows[index].status;
+        select.parentElement.dataset.mark = select.value;
+      }
+      return;
+    }
+    document.getElementById('matrix-edit-option').hidden = !matrix;
+    if (!matrix) editMatrix.checked = false;
+    matrixCheck.hidden = !editMatrix.checked;
+    matrixCheck.textContent = 'Changes update the full audit immediately. Use Undo above to reverse an edit.';
     region.hidden = !matrix;
     region.replaceChildren();
     if (!matrix) return;
@@ -178,38 +208,50 @@
     for (const area of matrix.areas) {
       const row = body.insertRow();
       addHeading(row, 'row', area);
-      for (const {marks} of matrix.platforms) {
+      for (const {platform, marks} of matrix.platforms) {
         const cell = row.insertCell();
-        cell.textContent = marks[area];
         cell.dataset.mark = marks[area];
+        if (editMatrix.checked) {
+          const index = auditRows.findIndex(item => item.platform === platform && item.area === area);
+          const item = auditRows[index];
+          const select = markPicker(item);
+          select.dataset.index = String(index);
+          select.title = item.check;
+          select.addEventListener('focus', () => {
+            matrixCheck.textContent = `${platform} — ${area}: ${item.check}`;
+          });
+          cell.append(select);
+        } else {
+          cell.textContent = marks[area];
+        }
       }
     }
     region.append(table);
   }
 
-  function updateReport() {
+  function updateReport(markChanges) {
     const rows = selectedRows(reportPlatforms);
     const report = statusReport(rows, 'md', reportArea.value, rows.length < auditRows.length, reportView.value);
     const message = !rows.length ? 'Select a platform to share a report.'
       : reportView.value === 'tasks' && !report.open ? 'No open checks in this selection.' : '';
     reportText.hidden = copyReport.disabled = downloadReport.disabled = Boolean(message);
     document.getElementById('report-status').textContent = message;
-    showReportTable(message ? undefined : report.matrix);
+    showReportTable(message ? undefined : report.matrix, markChanges);
     reportText.value = message ? '' : report.text;
   }
 
-  for (const picker of [reportPlatforms, reportArea, reportView]) {
+  for (const picker of [reportPlatforms, reportArea, reportView, editMatrix]) {
     picker.addEventListener('change', () => {
       actionStatus.textContent = '';
       updateReport();
     });
   }
 
-  function updateAudit() {
+  function updateAudit(markChanges) {
     updateSaveStatus();
     document.getElementById('audit-counts').textContent = counts(auditRows.map(row => row.status));
     updateChecklist();
-    updateReport();
+    updateReport(markChanges);
     updateRecheck();
     updateComparison();
     updateMergePreview();
@@ -629,7 +671,7 @@
       selects[index].value = change[direction];
     }
     updateHistory();
-    updateAudit();
+    updateAudit(changes);
   }
 
   function editMarks(label, changes) {
@@ -876,16 +918,7 @@
         const area = document.createElement('strong');
         area.textContent = row.area;
         description.append(area, ' — ', row.check);
-        const select = document.createElement('select');
-        select.setAttribute('aria-label', `${row.platform} — ${row.area} status`);
-        for (const status of statuses) select.add(new Option(status, status));
-        select.value = row.status;
-        select.addEventListener('change', () => {
-          if (row.status !== select.value) {
-            editMarks('mark', [{index: auditRows.indexOf(row), before: row.status, after: select.value}]);
-          }
-        });
-        label.append(description, select);
+        label.append(description, markPicker(row));
         group.append(label);
       }
       auditPlatforms.append(group);

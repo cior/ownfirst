@@ -124,7 +124,9 @@ export function buildUi(platforms: Platform[]): string {
 </select>
 </div>
 <p class="audit-note" id="report-status" role="status"></p>
+<label id="matrix-edit-option" class="audit-note" hidden><input id="edit-matrix" type="checkbox" aria-controls="report-matrix"> Edit marks in this table</label>
 <div id="report-matrix" role="region" aria-label="Audit marks by area and platform" tabindex="0" hidden></div>
+<p class="audit-note" id="matrix-check" hidden></p>
 <textarea id="report-text" readonly aria-label="Audit status in Markdown" aria-describedby="report-help"></textarea>
 <div class="actions">
 <button type="button" class="text-button" id="copy-report">Copy report</button>

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareAuditRows, comparisonCsv, comparisonLines } from './compare.js';
 import { platformLabel } from './snapshot.js';
-import { checkedCsvTasks, checkedTasks, spreadsheet, statusReport, taskCsv } from './status.js';
+import { checkedCsvBatch, checkedCsvTasks, checkedTasks, spreadsheet, statusReport, taskCsv } from './status.js';
 import { mergeDecision } from './merge.js';
 import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, selectFollowUps, followUpQuestions, planRecheck, html } from './core.js';
 
@@ -145,8 +145,9 @@ export function buildUi(platforms: Platform[]): string {
 <details id="task-import">
 <summary>Import completed tasks from CSV</summary>
 <p class="audit-note" id="task-csv-help">Check the client first. Task files omit names. If the sixth column <strong>Done</strong> is missing, add it. Enter <strong>x</strong> for completed tasks and leave the rest blank. Keep the original five columns unchanged. Importing replaces the selection below for your review.</p>
-<button type="button" class="text-button" id="choose-task-csv" aria-describedby="task-csv-help">Choose task CSV</button>
-<input type="file" id="task-file" accept=".csv,text/csv" aria-label="Completed tasks CSV" hidden>
+<p class="audit-note" id="task-batch-help">Choose one or more sheets for the same audit. An x in any sheet selects the task once. If any sheet fails validation, your selection stays unchanged.</p>
+<button type="button" class="text-button" id="choose-task-csv" aria-describedby="task-csv-help task-batch-help">Choose task CSV files</button>
+<input type="file" id="task-file" accept=".csv,text/csv" aria-label="Completed task CSV files" multiple hidden>
 </details>
 <p class="audit-note" id="task-paste-status" role="status"></p>
 <div id="task-list"></div>
@@ -281,6 +282,7 @@ const taskCsv = ${taskCsv.toString()};
 const statusReport = ${statusReport.toString()};
 const checkedTasks = ${checkedTasks.toString()};
 const checkedCsvTasks = ${checkedCsvTasks.toString()};
+const checkedCsvBatch = ${checkedCsvBatch.toString()};
 const compareAuditRows = ${compareAuditRows.toString()};
 const comparisonCsv = ${comparisonCsv.toString()};
 const comparisonLines = ${comparisonLines.toString()};

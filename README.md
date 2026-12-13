@@ -503,6 +503,21 @@ node dist/cli.js complete --current march.csv --from-csv returned.csv --area bil
 
 Every row must match an open task under the current filters, even when `Done` is blank. For example, if a task moved from **Pending** to **Follow up** after export, the import stops. A duplicate row, an invalid mark or a file with no completed tasks also leaves your selection and audit unchanged.
 
+#### Combine task sheets from several reviewers
+
+If two reviewers return copies of the same task list, choose both files at once under **Import completed tasks from CSV**. Check that all sheets belong to the same client first. Set the report filters to include every row in every sheet.
+
+An `x` in any sheet selects that task once. A blank in another sheet leaves it selected. Review the combined selection before applying it. **Undo task review** reverses the whole batch.
+
+On the command line, repeat `--from-csv` for each sheet. Preview the combined changes before saving.
+
+```sh
+node dist/cli.js complete --current march.csv --from-csv billing.csv --from-csv access.csv
+node dist/cli.js complete --current march.csv --from-csv billing.csv --from-csv access.csv --out updated.csv
+```
+
+Each sheet must have at least one completed task and can be up to 128 KB. A repeated row within one sheet still fails validation. If any sheet fails, the error identifies its position in the batch. The builder keeps your previous selection and the CLI writes no file.
+
 ### From a saved audit
 
 Run `status` on a downloaded platform CSV to prepare for a review meeting. The Markdown report lists **Follow up** and **Pending** areas for each platform and counts **Reviewed** and **N/A** separately. It includes platforms with no open checks and keeps unverified guidance warnings visible.

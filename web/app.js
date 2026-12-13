@@ -240,9 +240,9 @@
   }
 
   // A pending file must never overwrite a newer selection, paste or report.
-  let taskReader;
+  let taskBatch;
   function updateTaskSelection() {
-    taskReader = undefined;
+    taskBatch = undefined;
     taskPasteStatus.textContent = '';
     const count = taskList.querySelectorAll('input:checked').length;
     reviewTasks.disabled = !count;
@@ -274,20 +274,42 @@
 
   taskList.addEventListener('change', updateTaskSelection);
   taskMarkdown.addEventListener('input', updateTaskSelection);
-  function previewTasks(format, text) {
-    taskReader = undefined;
+  function readTaskFile(file) {
+    if (file.size > 128 * 1024) throw new Error('Choose a task CSV of 128 KB or less.');
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read this file.'));
+      reader.onload = () => resolve(reader.result);
+      reader.readAsText(file);
+    });
+  }
+  async function previewTasks(format, input) {
+    taskBatch = undefined;
     const report = selectedReport(format);
     if (!report?.tasks) return;
     let checked;
     try {
-      checked = format === 'csv' ? checkedCsvTasks(report, text) : checkedTasks(report, text);
+      if (format === 'csv') {
+        taskBatch = input;
+        taskPasteStatus.textContent = 'Reading task CSV files…';
+        checked = await checkedCsvBatch(report, input, file => {
+          if (taskBatch !== input) throw new Error('Import canceled.');
+          return readTaskFile(file);
+        });
+        if (taskBatch !== input) return;
+      } else {
+        checked = checkedTasks(report, input);
+      }
     } catch (error) {
+      if (format === 'csv' && taskBatch !== input) return;
+      taskBatch = undefined;
       taskPasteStatus.textContent = error.message + ' Selection unchanged.';
       return;
     }
     taskList.querySelectorAll('input').forEach((box, index) => { box.checked = checked.has(report.tasks[index]); });
     updateTaskSelection();
-    taskPasteStatus.textContent = `Selected ${checked.size} ${checked.size === 1 ? 'task' : 'tasks'}. Review the selection before applying it.`;
+    const source = format === 'csv' && input.length > 1 ? ` from ${input.length} files` : '';
+    taskPasteStatus.textContent = `Selected ${checked.size} ${checked.size === 1 ? 'task' : 'tasks'}${source}. Review the selection before applying it.`;
     if (format === 'md') {
       taskMarkdown.value = '';
       taskPaste.open = false;
@@ -301,24 +323,10 @@
   });
   document.getElementById('choose-task-csv').addEventListener('click', () => taskFile.click());
   taskFile.addEventListener('change', () => {
-    const file = taskFile.files[0];
-    if (!file) return;
+    const files = Array.from(taskFile.files);
+    if (!files.length) return;
     taskFile.value = '';
-    taskReader = undefined;
-    if (file.size > 128 * 1024) {
-      taskPasteStatus.textContent = 'Choose a task CSV of 128 KB or less. Selection unchanged.';
-      return;
-    }
-    const reader = new FileReader();
-    taskReader = reader;
-    taskPasteStatus.textContent = 'Reading task CSV…';
-    reader.onerror = () => {
-      if (reader === taskReader) taskPasteStatus.textContent = 'Could not read this file. Selection unchanged.';
-    };
-    reader.onload = () => {
-      if (reader === taskReader) previewTasks('csv', reader.result);
-    };
-    reader.readAsText(file);
+    previewTasks('csv', files);
   });
   reviewTasks.addEventListener('click', () => {
     const selected = new Set(Array.from(taskList.querySelectorAll('input:checked'), box => Number(box.value)));

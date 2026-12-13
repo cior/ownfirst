@@ -852,12 +852,19 @@ async function setupFixture(t, platforms) {
       finished = new Promise(resolve => this.addEventListener('loadend', resolve));
     }
   };
-  function chooseFile(file, text, name = 'review.csv') {
+  async function chooseFile(file, text, name = 'review.csv') {
     finished = undefined;
-    const csv = new window.File([text], name, {type: 'text/csv'});
-    Object.defineProperty(file, 'files', {value: [csv], configurable: true});
+    const files = [text].flat().map(body => new window.File([body], name, {type: 'text/csv'}));
+    Object.defineProperty(file, 'files', {value: files, configurable: true});
     file.dispatchEvent(new window.Event('change', {bubbles: true}));
-    return finished;
+    if (file.id !== 'task-file') return finished;
+    // A task batch starts its next reader after validating the previous file.
+    let pending;
+    do {
+      pending = finished;
+      await pending;
+      await new Promise(resolve => setImmediate(resolve));
+    } while (pending !== finished);
   }
   const values = () => Array.from(window.document.querySelectorAll('#audit-platforms select'), s => s.value);
   const resume = text => chooseFile(get('#resume-file'), text);
@@ -3494,6 +3501,42 @@ test('complete rejects the whole task CSV for stale, duplicate, malformed or exc
   assert.equal(run(...args, '--task-status', 'follow-up').status, 0);
 });
 
+test('complete combines overlapping sheets once and rejects the entire batch on a later error', t => {
+  const {current, base, teammate, output, marked} = mergeFiles(t);
+  const original = marked('Follow up', 'Pending', 'N/A');
+  fs.writeFileSync(current, original);
+  const report = run('status', '--current', current, '--tasks', '--format', 'csv');
+  const [header, first, second, , , , hosting] = report.stdout.split('\r\n');
+  fs.writeFileSync(base, [header + ',Done', first + ',x', second + ',', hosting + ',x'].join('\n'));
+  const returned = [header + ',Done', hosting + ',X', second + ',x', first + ','].join('\n');
+  fs.writeFileSync(teammate, returned);
+  const args = ['complete', '--current', current, '--from-csv', base, '--from-csv', teammate];
+  const preview = run(...args);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Checks moving to Reviewed: 3/);
+  assert.equal(preview.stdout.match(/Hosting/g).length, 1);
+  assert.doesNotMatch(preview.stdout, /sample-/);
+  assert.ok(!fs.existsSync(output));
+  for (const extra of [['--from', base], ['--current', current], ['--from-csv'], ['--from-csv', output]]) {
+    assert.equal(run(...args, ...extra).status, 2);
+  }
+  for (const invalid of [returned.replace('Follow up', 'Pending'), returned + '\n' + first + ',x',
+    returned.replaceAll(/,[xX]/g, ','), 'x'.repeat(128 * 1024 + 1)]) {
+    fs.writeFileSync(teammate, invalid);
+    const reject = run(...args, '--out', output);
+    assert.equal(reject.status, 2);
+    assert.equal(reject.stdout, '');
+    assert.match(reject.stderr, /File 2 of 2/);
+    assert.doesNotMatch(reject.stderr, /sample-/);
+    assert.ok(!fs.existsSync(output));
+  }
+  fs.writeFileSync(teammate, returned);
+  const save = run(...args, '--out', output);
+  assert.equal(save.status, 0, save.stderr);
+  assert.equal(fs.readFileSync(output, 'utf8'), marked('Reviewed', 'Reviewed', 'N/A', 'Pending', 'Pending', 'Pending', 'Reviewed'));
+  assert.equal(fs.readFileSync(current, 'utf8'), original);
+});
+
 async function taskPasteFixture(t) {
   const {window, get, values, restore, chooseFile} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
   const change = (selector, value) => {
@@ -3551,6 +3594,35 @@ test('offline CSV completion previews visible tasks, ignores superseded reads an
   assert.ok(!warnsOnExit(window));
   get('#review-tasks').click();
   assert.equal(values().filter(mark => mark === 'Reviewed').length, 2);
+  get('#undo-audit').click();
+  assert.deepEqual(values(), before);
+});
+
+test('offline batch previews the union, preserves newer choices and undoes all sheets together', async t => {
+  const {window, get, values, selected, chooseFile} = await taskPasteFixture(t);
+  const before = values();
+  const file = get('#task-file');
+  assert.ok(file.multiple);
+  const csv = await downloadAudit(window, get, '#download-report-csv', 'ownfirst-tasks.csv');
+  const [header, first, second, third] = csv.split('\r\n');
+  const a = [header + ',Done', first + ',x', second + ',x', third + ','].join('\n');
+  const b = [header + ',Done', first + ',X', third + ',x'].join('\n');
+  const status = get('#task-paste-status');
+  get('#task-list input').click();
+  await chooseFile(file, [a, b.replace('Pending', 'Follow up')]);
+  assert.match(status.textContent, /File 2 of 2: Row 2.*Selection unchanged/);
+  assert.deepEqual(selected(), [0]);
+  const pending = chooseFile(file, [a, b]);
+  get('#task-list input').click();
+  await pending;
+  assert.deepEqual(selected(), []);
+  assert.equal(status.textContent, '');
+  await chooseFile(file, [a, b]);
+  assert.match(status.textContent, /Selected 3 tasks from 2 files/);
+  assert.deepEqual(selected(), [0, 1, 2]);
+  assert.deepEqual(values(), before);
+  get('#review-tasks').click();
+  assert.deepEqual(values(), ['Reviewed', 'Reviewed', 'Reviewed', ...before.slice(3)]);
   get('#undo-audit').click();
   assert.deepEqual(values(), before);
 });

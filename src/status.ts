@@ -60,6 +60,23 @@ export function checkedCsvTasks(report: ReturnType<typeof statusReport>, csv: st
   return checked;
 }
 
+// Validate each sheet against the same audit before returning any selections.
+export async function checkedCsvBatch<T>(
+  report: ReturnType<typeof statusReport>, files: T[], read: (file: T) => string | Promise<string>
+) {
+  const checked = new Set<AuditRow>();
+  for (const [index, file] of files.entries()) {
+    try {
+      const tasks = checkedCsvTasks(report, await read(file));
+      for (const task of tasks) checked.add(task);
+    } catch (error) {
+      if (files.length === 1 || !(error instanceof Error)) throw error;
+      throw new Error(`File ${index + 1} of ${files.length}: ${error.message}`);
+    }
+  }
+  return checked;
+}
+
 export function spreadsheet(table: string[][]) {
   return table.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

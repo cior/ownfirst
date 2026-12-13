@@ -401,6 +401,12 @@ node dist/cli.js status --current march.csv --tasks --task-status pending --form
 
 The Markdown identifies the selected mark. JSON includes `taskStatus` when you filter by mark. The `open` count and `--fail-on-open` cover only matching tasks, so a pending-only check can exit with code 0 while follow-ups remain. The full audit CSV keeps every mark.
 
+#### Mark several tasks reviewed
+
+After a billing meeting, choose **Open tasks only**, filter to **Billing** and expand **Review open tasks**. Select the checks you completed and choose **Mark selected as Reviewed**. The selected tasks leave the list and their marks change in the full audit. Any unanswered questions stay open.
+
+Changing a report filter or editing a mark clears the selection. **Undo task review** restores each previous mark in one step. Choose **Download audit CSV** to save the updated review.
+
 #### Export tasks to a spreadsheet
 
 In **Open tasks only**, choose **Download tasks (.csv)** to get one row per visible task. For example, select **Billing** and **Follow up** to prepare a list for a finance meeting. The first column contains the full task instructions. The other columns give the platform, area, status and any guidance warning.

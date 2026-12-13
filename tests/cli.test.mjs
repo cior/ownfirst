@@ -3159,6 +3159,92 @@ test('offline tasks match the CLI, clear after the last open check and return on
   assert.match(report.value, /^# Audit status/);
 });
 
+test('reviewing selected tasks updates only matching audit rows and undoes mixed marks together', async t => {
+  const {marked} = mergeFiles(t);
+  const {window, get, values, restore} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
+  window.confirm = () => true;
+  const csv = marked('N/A', 'Pending', 'Reviewed', 'Follow up', 'Pending', 'Pending', 'Pending', 'Follow up');
+  await restore(csv);
+  const before = values();
+  const change = (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new window.Event('change', {bubbles: true}));
+  };
+  get('#report').open = true;
+  const panel = get('#task-review');
+  const apply = get('#review-tasks');
+  assert.ok(panel.hidden && apply.disabled);
+  change(get('#audit-area'), 'Ownership');
+  change(get('#report-view'), 'tasks');
+  change(get('#report-area'), 'Billing');
+  assert.ok(!panel.hidden);
+  panel.open = true;
+  const boxes = [...panel.querySelectorAll('input')];
+  assert.equal(boxes.length, 2);
+  assert.match(boxes[0].parentElement.textContent, /Analytics 4 — Billing \(Pending\)/);
+  assert.match(boxes[1].parentElement.textContent, /Hosting \(Unverified guidance\) — Billing \(Follow up\).*Record who controls billing/);
+  const report = get('#report-text').value;
+  for (const box of boxes) box.click();
+  assert.equal(apply.textContent, 'Mark selected as Reviewed (2)');
+  assert.deepEqual(values(), before);
+  assert.equal(get('#report-text').value, report);
+  apply.click();
+  const after = before.slice();
+  after[1] = after[7] = 'Reviewed';
+  assert.deepEqual(values(), after);
+  assert.ok(panel.hidden && apply.disabled && get('#download-report-csv').disabled);
+  assert.match(get('#report-status').textContent, /No open checks/);
+  assert.match(get('#save-status').textContent, /2 unsaved changes/);
+  assert.doesNotMatch(get('#follow-up-draft').value, /Hosting/);
+  assert.equal(get('#undo-audit').textContent, 'Undo task review');
+  assert.equal(window.document.activeElement, get('#undo-audit'));
+  get('#undo-audit').click();
+  assert.deepEqual(values(), before);
+  assert.equal(get('#report-text').value, report);
+  assert.ok(!panel.hidden && !get('#task-list input:checked') && !warnsOnExit(window));
+  get('#redo-audit').click();
+  assert.equal(await downloadAudit(window, get), marked(...after));
+});
+
+test('task review drops stale selections across report filters, audit edits and view changes', async t => {
+  const {window, get, values} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
+  const change = (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new window.Event('change', {bubbles: true}));
+  };
+  get('#report').open = true;
+  change(get('#report-view'), 'tasks');
+  const panel = get('#task-review');
+  const apply = get('#review-tasks');
+  panel.open = true;
+  for (const edit of [
+    () => get('#report-platforms input[value=ga4]').click(),
+    () => change(get('#task-status'), 'Pending'),
+    () => change(get('#audit-platforms select'), 'Follow up'),
+    () => change(get('#report-area'), 'Billing'),
+    () => change(get('#report-view'), 'summary')
+  ]) {
+    get('#task-list input').click();
+    assert.ok(!apply.disabled);
+    edit();
+    assert.ok(apply.disabled && !get('#task-list input:checked'));
+  }
+  assert.ok(panel.hidden && !get('#task-list input'));
+  change(get('#report-view'), 'tasks');
+  change(get('#report-area'), '');
+  panel.open = true;
+  get('#task-list input').click();
+  apply.click();
+  assert.deepEqual(values(), ['Follow up', ...Array(5).fill('Pending'), 'Reviewed', ...Array(5).fill('Pending')]);
+  assert.equal(panel.querySelectorAll('input').length, 5);
+  assert.equal(window.document.activeElement, panel.querySelector('summary'));
+  assert.ok(apply.disabled && !get('#download-report-csv').disabled);
+  assert.doesNotMatch(get('#report-text').value, /Ownership|Analytics/);
+  get('#task-list input').click();
+  get('#report-platforms input[value=hosting]').click();
+  assert.ok(panel.hidden && apply.disabled && !get('#task-list input'));
+});
+
 test('status --matrix aligns shuffled checks with requested columns and scopes totals', t => {
   const {current, marked} = mergeFiles(t);
   const [header, ...rows] = marked('Reviewed', 'Follow up', 'N/A', 'Pending', 'Reviewed', 'N/A',

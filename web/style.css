@@ -19,9 +19,12 @@
 #merge-source{margin:0 0 12px;overflow-wrap:anywhere}
 #merge-selection,#merge-questions{margin-bottom:12px}
 #merge-selection summary,#merge-questions summary{font-size:13px;font-weight:650;cursor:pointer}
-#merge-updates{margin-top:8px;max-height:260px;overflow:auto}
-#merge-updates label{display:flex;gap:8px;align-items:start;padding:6px;cursor:pointer;font-size:12px;line-height:1.5;font-weight:400}
-#merge-updates input{flex:none;margin:3px 0 0;accent-color:#355f4c}
+#merge-updates,#task-list{margin-top:8px;max-height:260px;overflow:auto}
+#merge-updates label,#task-list label{display:flex;gap:8px;align-items:start;padding:6px;cursor:pointer;font-size:12px;line-height:1.5;font-weight:400}
+#merge-updates input,#task-list input{flex:none;margin:3px 0 0;accent-color:#355f4c}
+#task-review{margin-top:12px;background:white;padding:10px;border-radius:7px}
+#task-list label:has(input:checked){background:#eef7ee}
+#review-tasks{margin-top:8px}
 #merge-details{height:180px;margin-bottom:8px}
 #report button:disabled,#recheck button:disabled,#merge-preview button:disabled,#assignment button:disabled,#audit-history button:disabled,#copy-follow-up:disabled{opacity:.6;cursor:default}
 #history-status:empty{display:none}

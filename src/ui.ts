@@ -125,13 +125,19 @@ export function buildUi(platforms: Platform[]): string {
 </div>
 <div class="area-picker" id="task-options" hidden>
 <label for="task-status">Include tasks marked</label>
-<select id="task-status" aria-controls="report-text report-status">
+<select id="task-status" aria-controls="report-text report-status task-review">
 <option value="">Pending or Follow up</option>
 <option>Pending</option>
 <option>Follow up</option>
 </select>
 </div>
 <p class="audit-note" id="report-status" role="status"></p>
+<details id="task-review" hidden>
+<summary>Review open tasks</summary>
+<p class="audit-note" id="task-help">Select the checks you’ve completed. Applying the change updates the full audit. You can undo the group in one step.</p>
+<div id="task-list"></div>
+<button type="button" class="secondary" id="review-tasks" aria-describedby="task-help" disabled>Mark selected as Reviewed</button>
+</details>
 <label id="matrix-edit-option" class="audit-note" hidden><input id="edit-matrix" type="checkbox" aria-controls="report-matrix"> Edit marks in this table</label>
 <div id="report-matrix" role="region" aria-label="Audit marks by area and platform" tabindex="0" hidden></div>
 <p class="audit-note" id="matrix-check" hidden></p>

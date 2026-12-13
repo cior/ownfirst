@@ -41,6 +41,9 @@
   const reportArea = document.getElementById('report-area');
   const reportView = document.getElementById('report-view');
   const taskStatus = document.getElementById('task-status');
+  const taskReview = document.getElementById('task-review');
+  const taskList = document.getElementById('task-list');
+  const reviewTasks = document.getElementById('review-tasks');
   const editMatrix = document.getElementById('edit-matrix');
   const matrixCheck = document.getElementById('matrix-check');
   const copyReport = document.getElementById('copy-report');
@@ -231,6 +234,41 @@
     region.append(table);
   }
 
+  function updateTaskSelection() {
+    const count = taskList.querySelectorAll('input:checked').length;
+    reviewTasks.disabled = !count;
+    reviewTasks.textContent = 'Mark selected as Reviewed' + (count ? ` (${count})` : '');
+  }
+
+  function showTaskReview(tasks = []) {
+    taskReview.hidden = !tasks.length;
+    if (taskReview.hidden) taskReview.open = false;
+    // Rebuild the choices when the report or audit changes so hidden checks cannot stay selected.
+    taskList.replaceChildren(...tasks.map(row => {
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = String(auditRows.indexOf(row));
+      const description = document.createElement('span');
+      const heading = document.createElement('strong');
+      const warning = row.unverified ? ' (Unverified guidance)' : '';
+      heading.textContent = `${row.platform}${warning} — ${row.area} (${row.status})`;
+      description.append(heading, document.createElement('br'), row.check);
+      label.append(box, description);
+      return label;
+    }));
+    updateTaskSelection();
+  }
+
+  taskList.addEventListener('change', updateTaskSelection);
+  reviewTasks.addEventListener('click', () => {
+    const selected = new Set(Array.from(taskList.querySelectorAll('input:checked'), box => Number(box.value)));
+    if (!selected.size) return;
+    const count = applyMarks(auditRows.map((row, index) => selected.has(index) ? 'Reviewed' : row.status), 'task review');
+    historyStatus.textContent = `Marked ${count} ${count === 1 ? 'check' : 'checks'} as Reviewed.`;
+    (taskReview.hidden ? undo : taskReview.querySelector('summary')).focus();
+  });
+
   function selectedReport(format) {
     const rows = selectedRows(reportPlatforms);
     return rows.length ? statusReport(rows, format, reportArea.value, rows.length < auditRows.length, reportView.value, taskStatus.value) : null;
@@ -246,6 +284,7 @@
     downloadReportCsv.hidden = downloadReportCsv.disabled = Boolean(message) || reportView.value === 'summary';
     document.getElementById('report-csv-help').hidden = downloadReportCsv.hidden;
     document.getElementById('report-status').textContent = message;
+    showTaskReview(report?.tasks);
     showReportTable(report?.matrix, markChanges);
     reportText.value = message ? '' : report.text;
   }

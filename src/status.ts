@@ -48,7 +48,7 @@ export function statusReport(
     for (const task of tasks) {
       lines.push(`- [ ] **${platformLabel(task)} — ${markdownEscape(task.area)}** (${task.status}) ${markdownEscape(task.check)}`);
     }
-    return {open, text: lines.join('\n') + '\n'};
+    return {open, text: lines.join('\n') + '\n', tasks};
   }
 
   const groups = new Map<string, PlatformStatus>();

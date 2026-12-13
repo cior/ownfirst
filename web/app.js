@@ -40,6 +40,7 @@
   const reportPlatforms = document.getElementById('report-platforms');
   const reportArea = document.getElementById('report-area');
   const reportView = document.getElementById('report-view');
+  const taskStatus = document.getElementById('task-status');
   const editMatrix = document.getElementById('edit-matrix');
   const matrixCheck = document.getElementById('matrix-check');
   const copyReport = document.getElementById('copy-report');
@@ -232,13 +233,13 @@
 
   function selectedReport(format) {
     const rows = selectedRows(reportPlatforms);
-    return rows.length ? statusReport(rows, format, reportArea.value, rows.length < auditRows.length, reportView.value) : null;
+    return rows.length ? statusReport(rows, format, reportArea.value, rows.length < auditRows.length, reportView.value, taskStatus.value) : null;
   }
 
   function updateReport(markChanges) {
+    document.getElementById('task-options').hidden = reportView.value !== 'tasks';
     const report = selectedReport('md');
-    const message = !report ? 'Select a platform to share a report.'
-      : reportView.value === 'tasks' && !report.open ? 'No open checks in this selection.' : '';
+    const message = report ? report.emptyMessage || '' : 'Select a platform to share a report.';
     reportText.hidden = copyReport.disabled = downloadReport.disabled = Boolean(message);
     downloadMatrix.hidden = downloadMatrix.disabled = !report?.matrix;
     document.getElementById('matrix-csv-help').hidden = downloadMatrix.hidden;
@@ -247,7 +248,7 @@
     reportText.value = message ? '' : report.text;
   }
 
-  for (const picker of [reportPlatforms, reportArea, reportView, editMatrix]) {
+  for (const picker of [reportPlatforms, reportArea, reportView, taskStatus, editMatrix]) {
     picker.addEventListener('change', () => {
       actionStatus.textContent = '';
       updateReport();
@@ -877,6 +878,7 @@
     reportPlatforms.replaceChildren();
     reportArea.value = '';
     reportView.value = 'summary';
+    taskStatus.value = '';
     followUp.open = false;
     questionPlatforms.replaceChildren();
     questionArea.value = '';
@@ -1031,7 +1033,8 @@
     const partial = reportPlatforms.querySelector('input:not(:checked)');
     const suffix = (partial ? '-selected' : '') + (reportArea.value ? '-' + reportArea.value.toLowerCase() : '');
     const name = {tasks: 'ownfirst-tasks', summary: 'ownfirst-status', matrix: 'ownfirst-matrix'}[reportView.value];
-    return `${name}${suffix}.${extension}`;
+    const mark = reportView.value === 'tasks' && taskStatus.value ? '-' + taskStatus.value.toLowerCase().replace(' ', '-') : '';
+    return `${name}${suffix}${mark}.${extension}`;
   }
   downloadReport.addEventListener('click', () => {
     download(reportText.value, 'text/markdown;charset=utf-8', reportFilename('md'));

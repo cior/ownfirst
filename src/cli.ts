@@ -14,7 +14,7 @@ ownfirst message --platforms ga4,gtm --client NAME --agency NAME
 ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--tasks | --matrix] [--format md|json|csv] [--fail-on-open]
-  CSV status reports require --matrix.
+  With --tasks, use --task-status pending|follow-up to list one mark. CSV status reports require --matrix.
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--since FILE | --reminders FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
 ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [${comparisonFlags.join(' | ')}]
@@ -44,7 +44,7 @@ async function main(args:string[]):Promise<number>{
    message: ['--platforms', '--client', '--agency'],
    ui: ['--out'],
    audit: ['--format', '--platforms'],
-   status: ['--current', '--platforms', '--area', '--tasks', '--matrix', '--format', '--fail-on-open'],
+   status: ['--current', '--platforms', '--area', '--tasks', '--task-status', '--matrix', '--format', '--fail-on-open'],
    recheck: ['--current', '--platforms', '--area', '--include-na', '--out'],
    questions: ['--current', '--since', '--reminders', '--platforms', '--area'],
    compare: ['--earlier', '--current', '--platforms', '--area', '--format', ...comparisonFlags],
@@ -85,7 +85,11 @@ async function main(args:string[]):Promise<number>{
      if (format !== 'md' && format !== 'json' && format !== 'csv') throw new Error('status format must be md, json, or csv');
      if (flags['--tasks'] && flags['--matrix']) throw new Error('Choose either --tasks or --matrix');
      const view = flags['--matrix'] ? 'matrix' : flags['--tasks'] ? 'tasks' : 'summary';
-     const report = statusReport(selected, format, area, selected.length < rows.length, view);
+     const mark = flags['--task-status'];
+     if (mark && view !== 'tasks') throw new Error('--task-status requires --tasks');
+     if (mark && mark !== 'pending' && mark !== 'follow-up') throw new Error('Choose pending or follow-up for --task-status');
+     const taskStatus = mark === 'pending' ? 'Pending' : mark === 'follow-up' ? 'Follow up' : '';
+     const report = statusReport(selected, format, area, selected.length < rows.length, view, taskStatus);
      process.stdout.write(report.text);
      return flags['--fail-on-open'] && report.open > 0 ? 1 : 0;
    }

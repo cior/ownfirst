@@ -390,6 +390,17 @@ node dist/cli.js status --current march.csv --tasks --area billing --platforms g
 
 JSON includes `open` and a `tasks` array with each check’s platform, area, instructions (`check`), status and `unverified` flag. An empty selection of tasks produces an empty array. Add `--fail-on-open` to exit with code 1 when tasks remain.
 
+#### Separate pending work from follow-ups
+
+Under **Include tasks marked**, choose **Pending** for checks you still need to review or **Follow up** for questions to revisit. For example, if Analytics billing is pending and Hosting billing needs a reply, choose **Billing** and **Follow up** to share just the Hosting task. Choose **Pending or Follow up** to see both again.
+
+```sh
+node dist/cli.js status --current march.csv --tasks --task-status follow-up --area billing
+node dist/cli.js status --current march.csv --tasks --task-status pending --format json --fail-on-open
+```
+
+The Markdown identifies the selected mark. JSON includes `taskStatus` when you filter by mark. The `open` count and `--fail-on-open` cover only matching tasks, so a pending-only check can exit with code 0 while follow-ups remain. The full audit CSV keeps every mark.
+
 ### From a saved audit
 
 Run `status` on a downloaded platform CSV to prepare for a review meeting. The Markdown report lists **Follow up** and **Pending** areas for each platform and counts **Reviewed** and **N/A** separately. It includes platforms with no open checks and keeps unverified guidance warnings visible.

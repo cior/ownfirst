@@ -117,10 +117,18 @@ export function buildUi(platforms: Platform[]): string {
 </div>
 <div class="area-picker">
 <label for="report-view">Report type</label>
-<select id="report-view" aria-controls="report-matrix report-text">
+<select id="report-view" aria-controls="task-options report-matrix report-text">
 <option value="summary">Status summary</option>
 <option value="matrix">Side-by-side table</option>
 <option value="tasks">Open tasks only</option>
+</select>
+</div>
+<div class="area-picker" id="task-options" hidden>
+<label for="task-status">Include tasks marked</label>
+<select id="task-status" aria-controls="report-text report-status">
+<option value="">Pending or Follow up</option>
+<option>Pending</option>
+<option>Follow up</option>
 </select>
 </div>
 <p class="audit-note" id="report-status" role="status"></p>

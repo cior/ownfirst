@@ -3043,6 +3043,81 @@ test('status --tasks keeps full open instructions, warnings and requested order 
   }
 });
 
+test('task status limits the list and exit code while validating the full audit', t => {
+  const {current, marked} = mergeFiles(t);
+  const csv = marked('Reviewed', 'Pending', 'N/A', 'Pending', 'Reviewed', 'Pending', 'Pending', 'Follow up');
+  fs.writeFileSync(current, csv);
+  const status = (...args) => run('status', '--current', current, '--area', 'billing', '--fail-on-open', ...args);
+  const follow = status('--tasks', '--task-status', 'follow-up');
+  assert.equal(follow.status, 1, follow.stderr);
+  assert.match(follow.stdout, /Only checks marked \*\*Follow up\*\*\./);
+  assert.match(follow.stdout, /Hosting \(Unverified guidance\) — Billing/);
+  assert.doesNotMatch(follow.stdout, /Pending|Analytics/);
+  const pending = status('--tasks', '--task-status', 'pending', '--format', 'json');
+  assert.equal(pending.status, 1, pending.stderr);
+  const report = JSON.parse(pending.stdout);
+  assert.equal(report.taskStatus, 'Pending');
+  assert.equal(report.open, 1);
+  assert.deepEqual(report.tasks.map(row => [row.platform, row.area, row.status]), [['Google Analytics 4', 'Billing', 'Pending']]);
+  const none = status('--tasks', '--task-status', 'pending', '--platforms', 'hosting', '--format', 'json');
+  assert.equal(none.status, 0, none.stderr);
+  assert.deepEqual(JSON.parse(none.stdout), {
+    version: 1, area: 'Billing', selectedPlatformsOnly: true, taskStatus: 'Pending', open: 0, tasks: []
+  });
+  assert.equal(fs.readFileSync(current, 'utf8'), csv);
+  for (const args of [['--tasks', '--task-status', 'reviewed'], ['--task-status', 'pending'], ['--matrix', '--task-status', 'follow-up']]) {
+    const invalid = status(...args);
+    assert.equal(invalid.status, 2);
+    assert.match(invalid.stderr, /--task-status/);
+    assert.equal(invalid.stdout, '');
+  }
+  fs.writeFileSync(current, csv.replace('Unverified guidance', ''));
+  const invalid = status('--tasks', '--task-status', 'pending', '--platforms', 'ga4');
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+});
+
+test('offline task filters track edits and undo without narrowing the summary or full CSV', async t => {
+  const {current, marked} = mergeFiles(t);
+  const csv = marked('Pending', 'Follow up');
+  fs.writeFileSync(current, csv);
+  const {window, get, restore} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
+  window.confirm = () => true;
+  await restore(csv);
+  const change = (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new window.Event('change', {bubbles: true}));
+  };
+  const view = get('#report-view');
+  const mark = get('#task-status');
+  const report = get('#report-text');
+  assert.ok(get('#task-options').hidden);
+  change(view, 'tasks');
+  assert.ok(!get('#task-options').hidden);
+  change(get('#report-area'), 'Billing');
+  change(mark, 'Follow up');
+  const expected = run('status', '--current', current, '--tasks', '--task-status', 'follow-up', '--area', 'billing');
+  assert.equal(expected.status, 0, expected.stderr);
+  assert.equal(report.value, expected.stdout);
+  assert.equal(await downloadAudit(window, get, '#download-report', 'ownfirst-tasks-billing-follow-up.md'), expected.stdout);
+  change(window.document.querySelectorAll('#audit-platforms select')[1], 'Pending');
+  assert.match(get('#report-status').textContent, /No checks marked Follow up/);
+  assert.equal(report.value, '');
+  assert.ok(report.hidden && get('#copy-report').disabled && get('#download-report').disabled);
+  get('#undo-audit').click();
+  assert.equal(report.value, expected.stdout);
+  change(mark, 'Pending');
+  assert.match(report.value, /Hosting \(Unverified guidance\) — Billing/);
+  assert.doesNotMatch(report.value, /Analytics/);
+  change(view, 'summary');
+  assert.ok(get('#task-options').hidden);
+  assert.match(report.value, /2 of 2 checks open/);
+  assert.equal(await downloadAudit(window, get), csv);
+  get('[name=platform][value=hosting]').click();
+  get('#builder').requestSubmit();
+  assert.equal(mark.value, '');
+});
+
 test('offline tasks match the CLI, clear after the last open check and return on undo', async t => {
   const {current, marked} = mergeFiles(t);
   const csv = marked('Pending', 'Follow up', 'Pending', 'Pending', 'Pending', 'Pending', 'Pending', 'Follow up');

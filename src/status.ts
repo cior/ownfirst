@@ -11,7 +11,10 @@ interface PlatformStatus {
 }
 
 // Callers select whole platforms before we narrow the report to an area.
-export function statusReport(audit: AuditRow[], format: 'md' | 'json' | 'csv', areaFilter = '', partial = false, view: 'summary' | 'tasks' | 'matrix' = 'summary') {
+export function statusReport(
+  audit: AuditRow[], format: 'md' | 'json' | 'csv', areaFilter = '', partial = false,
+  view: 'summary' | 'tasks' | 'matrix' = 'summary', taskStatus: '' | 'Pending' | 'Follow up' = ''
+) {
   if (format === 'csv' && view !== 'matrix') throw new Error('Use --matrix for CSV status reports.');
   const rows = areaFilter ? audit.filter(row => row.area === areaFilter) : audit;
   const scope = {version: 1, area: areaFilter || undefined, selectedPlatformsOnly: partial || undefined};
@@ -21,12 +24,17 @@ export function statusReport(audit: AuditRow[], format: 'md' | 'json' | 'csv', a
     ...(partial ? ['Selected platforms only.', ''] : [])
   ];
   if (view === 'tasks') {
-    const tasks = rows.filter(row => row.status === 'Follow up' || row.status === 'Pending');
+    const tasks = rows.filter(row => taskStatus ? row.status === taskStatus
+      : row.status === 'Follow up' || row.status === 'Pending');
     const open = tasks.length;
     if (format === 'json') {
-      return {open, text: JSON.stringify({...scope, open, tasks}, null, 2) + '\n'};
+      return {open, text: JSON.stringify({...scope, taskStatus: taskStatus || undefined, open, tasks}, null, 2) + '\n'};
     }
-    if (!open) lines.push('No open checks in this selection.');
+    if (taskStatus) lines.push(`Only checks marked **${taskStatus}**.`, '');
+    if (!open) {
+      const emptyMessage = taskStatus ? `No checks marked ${taskStatus} in this selection.` : 'No open checks in this selection.';
+      return {open, text: [...lines, emptyMessage].join('\n') + '\n', emptyMessage};
+    }
     for (const task of tasks) {
       lines.push(`- [ ] **${platformLabel(task)} — ${markdownEscape(task.area)}** (${task.status}) ${markdownEscape(task.check)}`);
     }

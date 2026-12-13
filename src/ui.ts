@@ -150,6 +150,7 @@ export function buildUi(platforms: Platform[]): string {
 <input type="file" id="task-file" accept=".csv,text/csv" aria-label="Completed task CSV files" multiple hidden>
 </details>
 <p class="audit-note" id="task-paste-status" role="status"></p>
+<button type="button" class="text-button" id="download-unfinished" aria-describedby="task-paste-status" hidden>Download unfinished tasks (.csv)</button>
 <div class="actions">
 <button type="button" class="text-button" id="select-all-tasks">Select all listed tasks</button>
 <button type="button" class="text-button" id="clear-tasks" disabled>Clear selection</button>

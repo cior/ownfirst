@@ -47,6 +47,7 @@
   const taskFile = document.getElementById('task-file');
   const taskMarkdown = document.getElementById('task-markdown');
   const taskPasteStatus = document.getElementById('task-paste-status');
+  const downloadUnfinished = document.getElementById('download-unfinished');
   const taskList = document.getElementById('task-list');
   const selectAllTasks = document.getElementById('select-all-tasks');
   const clearTasks = document.getElementById('clear-tasks');
@@ -244,9 +245,14 @@
 
   // A pending file must never overwrite a newer selection, paste or report.
   let taskBatch;
-  function updateTaskSelection() {
+  function clearTaskPreview() {
     taskBatch = undefined;
+    downloadUnfinished.hidden = true;
+    downloadUnfinished.onclick = null;
     taskPasteStatus.textContent = '';
+  }
+  function updateTaskSelection() {
+    clearTaskPreview();
     const count = taskList.querySelectorAll('input:checked').length;
     selectAllTasks.disabled = count === taskList.childElementCount;
     clearTasks.disabled = downloadTaskSheet.disabled = reviewTasks.disabled = !count;
@@ -296,21 +302,21 @@
     });
   }
   async function previewTasks(format, input) {
-    taskBatch = undefined;
+    clearTaskPreview();
     const report = selectedReport(format);
     if (!report?.tasks) return;
-    let checked;
+    let result;
     try {
       if (format === 'csv') {
         taskBatch = input;
         taskPasteStatus.textContent = 'Reading task CSV files…';
-        checked = await checkedCsvBatch(report, input, file => {
+        result = await checkedCsvBatch(report, input, file => {
           if (taskBatch !== input) throw new Error('Import canceled.');
           return readTaskFile(file);
         });
         if (taskBatch !== input) return;
       } else {
-        checked = checkedTasks(report, input);
+        result = checkedTasks(report, input);
       }
     } catch (error) {
       if (format === 'csv' && taskBatch !== input) return;
@@ -318,10 +324,17 @@
       taskPasteStatus.textContent = error.message + ' Selection unchanged.';
       return;
     }
+    const {checked, unfinished} = result;
     taskList.querySelectorAll('input').forEach((box, index) => { box.checked = checked.has(report.tasks[index]); });
     updateTaskSelection();
     const source = format === 'csv' && input.length > 1 ? ` from ${input.length} files` : '';
     taskPasteStatus.textContent = `Selected ${checked.size} ${checked.size === 1 ? 'task' : 'tasks'}${source}. Review the selection before applying it.`;
+    if (unfinished.size) {
+      taskPasteStatus.textContent += ' Download the unfinished tasks from this import before changing the selection.';
+      downloadUnfinished.textContent = `Download unfinished tasks (.csv) (${unfinished.size})`;
+      downloadUnfinished.hidden = false;
+      downloadUnfinished.onclick = () => download(taskCsv([...unfinished], true), 'text/csv;charset=utf-8', 'ownfirst-unfinished-tasks.csv');
+    }
     if (format === 'md') {
       taskMarkdown.value = '';
       taskPaste.open = false;

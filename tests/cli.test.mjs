@@ -3537,6 +3537,42 @@ test('complete combines overlapping sheets once and rejects the entire batch on 
   assert.equal(fs.readFileSync(current, 'utf8'), original);
 });
 
+test('complete --remaining-csv limits reminders to returned rows still blank across all sheets', t => {
+  const {current, base, teammate, output, marked} = mergeFiles(t);
+  const original = marked('Follow up');
+  fs.writeFileSync(current, original);
+  const csv = run('status', '--current', current, '--tasks', '--format', 'csv').stdout;
+  const [header, first, second, third, , , , hosting] = csv.split('\r\n');
+  const sheet = (...rows) => [header + ',"Done"', ...rows, ''].join('\r\n');
+  fs.writeFileSync(base, sheet(second + ',x', first + ',', third + ',', hosting + ','));
+  const other = sheet(third + ',X', second + ',', hosting + ',');
+  fs.writeFileSync(teammate, other);
+  const remaining = (...args) => run('complete', '--current', current, '--remaining-csv',
+    '--from-csv', base, '--from-csv', teammate, ...args);
+  const result = remaining();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, sheet(first + ',""', hosting + ',""'));
+  assert.equal(fs.readFileSync(current, 'utf8'), original);
+  for (const args of [['--out', output], ['--platforms', 'ga4'], ['--remaining-csv']]) {
+    const rejected = remaining(...args);
+    assert.equal(rejected.status, 2);
+    assert.equal(rejected.stdout, '');
+    assert.ok(!fs.existsSync(output));
+  }
+  fs.writeFileSync(teammate, other.replace('Hosting', 'DemoCell'));
+  const invalid = remaining();
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+  assert.match(invalid.stderr, /File 2 of 2: Row 4/);
+  assert.doesNotMatch(invalid.stderr, /DemoCell|sample-/);
+  fs.writeFileSync(teammate, sheet(first + ',x', third + ',x', hosting + ',x'));
+  assert.equal(remaining().stdout, sheet());
+  fs.writeFileSync(teammate, result.stdout.replace(',""\r\n', ',x\r\n'));
+  const saved = run('complete', '--current', current, '--from-csv', teammate, '--out', output);
+  assert.equal(saved.status, 0, saved.stderr);
+  assert.equal(fs.readFileSync(output, 'utf8'), marked('Reviewed'));
+});
+
 async function taskPasteFixture(t) {
   const {window, get, values, restore, chooseFile} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
   const change = (selector, value) => {
@@ -3595,6 +3631,51 @@ test('offline task sheets contain only chosen checks and return through completi
   assert.equal(await sheet(), cli.stdout);
   change('#report-area', '');
   assert.ok(get(button).disabled && !get('#select-all-tasks').disabled);
+});
+
+test('offline unfinished task sheets match Markdown and CSV imports and expire with the preview', async t => {
+  const {window, get, values, selected, change, paste, chooseFile} = await taskPasteFixture(t);
+  const {current, base, marked} = mergeFiles(t);
+  fs.writeFileSync(current, marked());
+  const before = values();
+  const button = '#download-unfinished';
+  const download = () => downloadAudit(window, get, button, 'ownfirst-unfinished-tasks.csv');
+  assert.ok(get(button).hidden);
+  const lines = get('#report-text').value.trim().split('\n').slice(2);
+  const markdown = [lines[0].replace('[ ]', '[x]'), lines[7]].join('\n');
+  fs.writeFileSync(base, markdown);
+  const result = run('complete', '--current', current, '--from', base, '--remaining-csv');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /"Hosting","Billing","Pending","Unverified guidance",""/);
+  paste(markdown);
+  assert.ok(!get(button).hidden);
+  assert.equal(await download(), result.stdout);
+  assert.deepEqual(selected(), [0]);
+  get('#task-list input').click();
+  assert.ok(get(button).hidden);
+  const csv = await downloadAudit(window, get, '#download-report-csv', 'ownfirst-tasks.csv');
+  const [header, first, second, , , , , , hosting] = csv.split('\r\n');
+  const a = [header + ',Done', first + ',x', second + ',', hosting + ','].join('\n');
+  const b = [header + ',Done', second + ',X', hosting + ','].join('\n');
+  const load = text => chooseFile(get('#task-file'), text);
+  await load([a, b]);
+  assert.ok(!get(button).hidden);
+  assert.equal(await download(), result.stdout);
+  assert.deepEqual(selected(), [0, 1]);
+  assert.deepEqual(values(), before);
+  await load([a, b.replace('Hosting', 'DemoCell')]);
+  assert.ok(get(button).hidden);
+  assert.equal(get(button).onclick, null);
+  assert.deepEqual(selected(), [0, 1]);
+  await load(a);
+  change('#report-area', 'Billing');
+  assert.ok(get(button).hidden);
+  change('#report-area', '');
+  await load(a);
+  get('#review-tasks').click();
+  assert.ok(get(button).hidden);
+  assert.equal(values()[0], 'Reviewed');
+  assert.equal(values()[7], 'Pending');
 });
 
 test('offline CSV completion previews visible tasks, ignores superseded reads and supports undo', async t => {

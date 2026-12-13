@@ -16,6 +16,7 @@ export function checkedTasks(report: ReturnType<typeof statusReport>, markdown: 
   if (!tasks || !header || !taskLines) throw new Error('No open tasks match these filters.');
   const remaining = new Map(taskLines.map((line, index) => [line, tasks[index]!]));
   const checked = new Set<AuditRow>();
+  const unfinished = new Set<AuditRow>();
   const normalized = markdown.replace(/\r\n?/g, '\n').trimEnd();
   const text = normalized.trimStart();
   const body = text.startsWith(header) ? text.slice(header.length) : text;
@@ -27,9 +28,10 @@ export function checkedTasks(report: ReturnType<typeof statusReport>, markdown: 
     if (!task) throw new Error(`Line ${firstLine + i} is repeated or doesn’t match this report. Check the filters and task text.`);
     remaining.delete(key);
     if (key !== line) checked.add(task);
+    else unfinished.add(task);
   }
   if (!checked.size) throw new Error('No tasks marked [x].');
-  return checked;
+  return {checked, unfinished};
 }
 
 // Match the exported cells, including spreadsheet escaping and the original status.
@@ -47,6 +49,7 @@ export function checkedCsvTasks(report: ReturnType<typeof statusReport>, csv: st
   if (JSON.stringify(records.shift()) !== JSON.stringify([...columns!, 'Done'])) throw new Error(hint);
   const remaining = new Map(expected.map((cells, index) => [JSON.stringify(cells), tasks[index]!]));
   const checked = new Set<AuditRow>();
+  const unfinished = new Set<AuditRow>();
   for (const [index, cells] of records.entries()) {
     const done = cells.pop();
     const key = JSON.stringify(cells);
@@ -54,10 +57,11 @@ export function checkedCsvTasks(report: ReturnType<typeof statusReport>, csv: st
     if (!task) throw new Error(`Row ${index + 2} is repeated or doesn’t match this report. Check the filters and original cells.`);
     remaining.delete(key);
     if (done === 'x' || done === 'X') checked.add(task);
-    else if (done !== '') throw new Error(`Row ${index + 2} needs an x or a blank in Done.`);
+    else if (done === '') unfinished.add(task);
+    else throw new Error(`Row ${index + 2} needs an x or a blank in Done.`);
   }
   if (!checked.size) throw new Error('No tasks marked x in Done.');
-  return checked;
+  return {checked, unfinished};
 }
 
 // Validate each sheet against the same audit before returning any selections.
@@ -65,16 +69,20 @@ export async function checkedCsvBatch<T>(
   report: ReturnType<typeof statusReport>, files: T[], read: (file: T) => string | Promise<string>
 ) {
   const checked = new Set<AuditRow>();
+  const unfinished = new Set<AuditRow>();
   for (const [index, file] of files.entries()) {
     try {
-      const tasks = checkedCsvTasks(report, await read(file));
-      for (const task of tasks) checked.add(task);
+      const sheet = checkedCsvTasks(report, await read(file));
+      for (const task of sheet.checked) checked.add(task);
+      for (const task of sheet.unfinished) unfinished.add(task);
     } catch (error) {
       if (files.length === 1 || !(error instanceof Error)) throw error;
       throw new Error(`File ${index + 1} of ${files.length}: ${error.message}`);
     }
   }
-  return checked;
+  // A completion on any sheet takes precedence over blanks on the others.
+  for (const task of checked) unfinished.delete(task);
+  return {checked, unfinished};
 }
 
 export function spreadsheet(table: string[][]) {

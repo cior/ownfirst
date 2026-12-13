@@ -530,6 +530,21 @@ node dist/cli.js complete --current march.csv --from-csv billing.csv --from-csv 
 
 Each sheet must have at least one completed task and can be up to 128 KB. A repeated row within one sheet still fails validation. If any sheet fails, the error identifies its position in the batch. The builder keeps your previous selection and the CLI writes no file.
 
+#### Send a reminder for unfinished tasks
+
+Suppose you assigned three checks from a larger audit and the reviewer completed two. After importing the returned CSV or pasting checked Markdown, choose **Download unfinished tasks (.csv)** before editing the selection or applying the marks. The new sheet contains just the third check with a blank **Done** column. Downloading leaves the selection and audit unchanged.
+
+For overlapping sheets, each unfinished task appears once. An `x` in any sheet removes that task from the reminder. Check the list before sharing it with someone who received only part of the original assignment.
+
+Run this step against the same audit you used for the preview, before saving the completed checks.
+
+```sh
+node dist/cli.js complete --current march.csv --from-csv returned.csv --remaining-csv > reminder.csv
+node dist/cli.js complete --current march.csv --from billing.md --area billing --remaining-csv > billing-reminder.csv
+```
+
+The same import checks apply. Use `--remaining-csv` on its own without `--out`. When everything on the returned lists is complete, the CLI prints only the column headings and the builder hides the download.
+
 ### From a saved audit
 
 Run `status` on a downloaded platform CSV to prepare for a review meeting. The Markdown report lists **Follow up** and **Pending** areas for each platform and counts **Reviewed** and **N/A** separately. It includes platforms with no open checks and keeps unverified guidance warnings visible.

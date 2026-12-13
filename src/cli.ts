@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,selectFollowUps,followUpQuestions,auditItems,planRecheck } from './core.js';
 import { platformLabel, readAuditFile, readSmallFile, selectAuditRows, writeAuditFile } from './snapshot.js';
-import { checkedCsvBatch, checkedTasks, statusReport } from './status.js';
+import { checkedCsvBatch, checkedTasks, statusReport, taskCsv } from './status.js';
 import { compareAudits } from './compare.js';
 import { mergeAudits } from './merge.js';
 import { buildUi } from './ui.js';
@@ -17,9 +17,10 @@ ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--tasks | --
   CSV summarizes counts by platform unless you choose --matrix or --tasks.
   With --tasks, use --task-status pending|follow-up to list one mark.
   With --tasks, use --format task-csv to include a blank Done column for complete --from-csv.
-ownfirst complete --current FILE (--from FILE | --from-csv FILE [--from-csv FILE ...]) [--platforms ga4,gtm] [--area AREA] [--task-status pending|follow-up] [--out FILE]
+ownfirst complete --current FILE (--from FILE | --from-csv FILE [--from-csv FILE ...]) [--platforms ga4,gtm] [--area AREA] [--task-status pending|follow-up] [--out FILE | --remaining-csv]
   Preview checked Markdown tasks or task CSV rows with x in a sixth column named Done. Use --out to save a new full audit CSV.
   Repeat --from-csv to combine sheets for one audit. An x in any sheet counts once. Every sheet must match.
+  Use --remaining-csv to print a fresh task sheet for unfinished rows in the returned lists.
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--since FILE | --reminders FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
 ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json|csv|task-csv] [${comparisonFlags.join(' | ')}]
@@ -38,7 +39,7 @@ async function main(args:string[]):Promise<number>{
    const key = rest[i]!;
    const taskFile = command === 'complete' && key === '--from-csv';
    if (!key.startsWith('--') || (!taskFile && Object.hasOwn(flags, key))) throw new Error(`Unexpected or repeated argument: ${key}`);
-   if (['--check-links', '--fail-on-open', '--tasks', '--matrix', ...comparisonFlags, '--include-na'].includes(key)) {
+   if (['--check-links', '--fail-on-open', '--tasks', '--matrix', ...comparisonFlags, '--include-na', '--remaining-csv'].includes(key)) {
      flags[key] = true;
      continue;
    }
@@ -57,7 +58,7 @@ async function main(args:string[]):Promise<number>{
    ui: ['--out'],
    audit: ['--format', '--platforms'],
    status: ['--current', '--platforms', '--area', '--tasks', '--task-status', '--matrix', '--format', '--fail-on-open'],
-   complete: ['--current', '--from', '--from-csv', '--platforms', '--area', '--task-status', '--out'],
+   complete: ['--current', '--from', '--from-csv', '--platforms', '--area', '--task-status', '--out', '--remaining-csv'],
    recheck: ['--current', '--platforms', '--area', '--include-na', '--out'],
    questions: ['--current', '--since', '--reminders', '--platforms', '--area'],
    compare: ['--earlier', '--current', '--platforms', '--area', '--format', ...comparisonFlags],
@@ -106,9 +107,14 @@ async function main(args:string[]):Promise<number>{
      const report = statusReport(selected, format, area, selected.length < rows.length, view, taskStatus);
      if (command === 'complete') {
        if (fromCsv === ('--from' in flags)) throw new Error('Choose either --from or --from-csv');
-       const checked = fromCsv
+       if (flags['--remaining-csv'] && '--out' in flags) throw new Error('Choose either --remaining-csv or --out');
+       const {checked, unfinished} = fromCsv
          ? await checkedCsvBatch(report, taskFiles, file => readSmallFile(file, 'task CSV'))
          : checkedTasks(report, readSmallFile(requireString('--from'), 'Markdown task'));
+       if (flags['--remaining-csv']) {
+         process.stdout.write(taskCsv([...unfinished], true));
+         return 0;
+       }
        const changes = rows.filter(row => checked.has(row)).map(row =>
          `- ${platformLabel(row)} — ${row.area}: ${row.status} → Reviewed`);
        const output = '--out' in flags ? requireString('--out') : undefined;

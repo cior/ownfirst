@@ -401,6 +401,16 @@ node dist/cli.js status --current march.csv --tasks --task-status pending --form
 
 The Markdown identifies the selected mark. JSON includes `taskStatus` when you filter by mark. The `open` count and `--fail-on-open` cover only matching tasks, so a pending-only check can exit with code 0 while follow-ups remain. The full audit CSV keeps every mark.
 
+#### Export tasks to a spreadsheet
+
+In **Open tasks only**, choose **Download tasks (.csv)** to get one row per visible task. For example, select **Billing** and **Follow up** to prepare a list for a finance meeting. The first column contains the full task instructions. The other columns give the platform, area, status and any guidance warning.
+
+```sh
+node dist/cli.js status --current march.csv --tasks --area billing --task-status follow-up --format csv
+```
+
+When no tasks match, the CLI prints just the column headings and the builder disables the download. To resume a review, save a separate copy with **Download audit CSV**. The builder cannot restore marks from a task list.
+
 ### From a saved audit
 
 Run `status` on a downloaded platform CSV to prepare for a review meeting. The Markdown report lists **Follow up** and **Pending** areas for each platform and counts **Reviewed** and **N/A** separately. It includes platforms with no open checks and keeps unverified guidance warnings visible.

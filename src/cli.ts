@@ -14,7 +14,7 @@ ownfirst message --platforms ga4,gtm --client NAME --agency NAME
 ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--tasks | --matrix] [--format md|json|csv] [--fail-on-open]
-  With --tasks, use --task-status pending|follow-up to list one mark. CSV status reports require --matrix.
+  With --tasks, use --task-status pending|follow-up to list one mark. CSV status reports require --matrix or --tasks.
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--since FILE | --reminders FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
 ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [${comparisonFlags.join(' | ')}]

@@ -15,7 +15,10 @@ export function statusReport(
   audit: AuditRow[], format: 'md' | 'json' | 'csv', areaFilter = '', partial = false,
   view: 'summary' | 'tasks' | 'matrix' = 'summary', taskStatus: '' | 'Pending' | 'Follow up' = ''
 ) {
-  if (format === 'csv' && view !== 'matrix') throw new Error('Use --matrix for CSV status reports.');
+  if (format === 'csv' && view === 'summary') throw new Error('Use --matrix or --tasks for CSV status reports.');
+  function spreadsheet(table: string[][]) {
+    return table.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  }
   const rows = areaFilter ? audit.filter(row => row.area === areaFilter) : audit;
   const scope = {version: 1, area: areaFilter || undefined, selectedPlatformsOnly: partial || undefined};
   const heading = {tasks: '# Open audit tasks', summary: '# Audit status', matrix: '# Audit status by area'}[view];
@@ -27,6 +30,13 @@ export function statusReport(
     const tasks = rows.filter(row => taskStatus ? row.status === taskStatus
       : row.status === 'Follow up' || row.status === 'Pending');
     const open = tasks.length;
+    if (format === 'csv') {
+      // Keep a distinct header even when every check in the saved audit is open.
+      return {open, text: spreadsheet([
+        ['Task', 'Platform', 'Area', 'Status', 'Warning'],
+        ...tasks.map(row => [row.check, row.platform, row.area, row.status, row.unverified ? 'Unverified guidance' : ''])
+      ])};
+    }
     if (format === 'json') {
       return {open, text: JSON.stringify({...scope, taskStatus: taskStatus || undefined, open, tasks}, null, 2) + '\n'};
     }
@@ -74,7 +84,7 @@ export function statusReport(
       [header, ...columns],
       ...matrix.areas.map(area => [area, ...matrix.platforms.map(column => column.marks[area]!)])
     ];
-    return {open, text: table.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n'};
+    return {open, text: spreadsheet(table)};
   }
   if (format === 'json') {
     const report = {...scope, open, totals, ...(matrix ?? {platforms})};

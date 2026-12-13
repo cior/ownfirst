@@ -3196,6 +3196,40 @@ test('status --matrix aligns shuffled checks with requested columns and scopes t
   }
 });
 
+test('task CSV exports matching open checks in requested order and cannot replace a saved audit', t => {
+  const {current, marked} = mergeFiles(t);
+  const tasks = (...args) => run('status', '--current', current, '--tasks', '--format', 'csv', '--fail-on-open', ...args);
+  const header = '"Task","Platform","Area","Status","Warning"\r\n';
+  const check = '"Record who controls billing, payment method, renewal, and subscriptions."';
+  const hosting = check + ',"Hosting","Billing","Follow up","Unverified guidance"\r\n';
+  const analytics = check + ',"Google Analytics 4","Billing","Pending",""\r\n';
+  const input = marked('Reviewed', 'Pending', 'N/A', 'Pending', 'Pending', 'Pending', 'N/A', 'Follow up');
+  fs.writeFileSync(current, input);
+  const billing = tasks('--area', 'billing', '--platforms', 'hosting,ga4');
+  assert.equal(billing.status, 1, billing.stderr);
+  assert.equal(billing.stdout, header + hosting + analytics);
+  assert.equal(tasks('--task-status', 'follow-up').stdout, header + hosting);
+  const done = tasks('--area', 'ownership');
+  assert.equal(done.status, 0, done.stderr);
+  assert.equal(done.stdout, header);
+  assert.equal(fs.readFileSync(current, 'utf8'), input);
+  fs.writeFileSync(current, input.replace('Unverified guidance', ''));
+  const invalid = tasks('--platforms', 'ga4', '--area', 'billing');
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+  fs.writeFileSync(current, marked());
+  const all = tasks();
+  assert.equal(all.stdout.trimEnd().split('\r\n').length, 13);
+  fs.writeFileSync(current, all.stdout);
+  assert.equal(tasks().status, 2);
+});
+
+test('task CSV quotes spreadsheet cells and protects formula-like instructions', () => {
+  const row = {platform: 'Demo "A"', unverified: false, area: 'Billing', check: '=Demo, "B"', status: 'Pending'};
+  const report = statusReport([row], 'csv', '', false, 'tasks');
+  assert.equal(report.text.split('\r\n')[1], `"'=Demo, ""B""","Demo ""A""","Billing","Pending",""`);
+});
+
 test('matrix CSV keeps column order and warnings, and validates excluded checks before export', t => {
   const {current, marked} = mergeFiles(t);
   const [header, ...rows] = marked('Reviewed', 'Follow up', 'Pending', 'Pending', 'Pending', 'Pending',
@@ -3219,10 +3253,10 @@ test('matrix CSV keeps column order and warnings, and validates excluded checks 
   assert.equal(billing.status, 0, billing.stderr);
   assert.equal(billing.stdout, '"Area (selected platforms only)","Hosting (Unverified guidance)"\r\n"Billing","N/A"\r\n');
   assert.equal(fs.readFileSync(current, 'utf8'), input);
-  const tasks = csv('--tasks');
-  assert.match(tasks.stderr, /Use --matrix/);
+  const summary = csv();
+  assert.match(summary.stderr, /Use --matrix or --tasks/);
   fs.writeFileSync(current, input.replace('"Reviewed"', '"Invalid"'));
-  for (const invalid of [tasks, selected()]) {
+  for (const invalid of [summary, selected()]) {
     assert.equal(invalid.status, 2);
     assert.equal(invalid.stdout, '');
   }
@@ -3241,29 +3275,62 @@ test('offline table CSV matches the CLI through edits and undo without saving th
     field.value = value;
     field.dispatchEvent(new window.Event('change', {bubbles: true}));
   };
-  const button = get('#download-matrix');
+  const button = get('#download-report-csv');
   assert.ok(button.hidden && button.disabled);
   get('#report').open = true;
   change(get('#report-view'), 'matrix');
-  assert.ok(!button.hidden && !button.disabled && !get('#matrix-csv-help').hidden);
+  assert.ok(!button.hidden && !button.disabled && !get('#report-csv-help').hidden);
+  assert.equal(button.textContent, 'Download table (.csv)');
   fs.writeFileSync(current, marked());
   const csv = (...args) => run('status', '--current', current, '--matrix', '--format', 'csv', ...args).stdout;
-  assert.equal(await downloadAudit(window, get, '#download-matrix', 'ownfirst-matrix.csv'), csv());
+  assert.equal(await downloadAudit(window, get, '#download-report-csv', 'ownfirst-matrix.csv'), csv());
   change(get('#report-area'), 'Billing');
   get('#report-platforms input[value=ga4]').click();
   get('#edit-matrix').click();
   change(get('#report-matrix select'), 'Follow up');
   fs.writeFileSync(current, marked(...Array(7).fill('Pending'), 'Follow up'));
-  const download = () => downloadAudit(window, get, '#download-matrix', 'ownfirst-matrix-selected-billing.csv');
+  const download = () => downloadAudit(window, get, '#download-report-csv', 'ownfirst-matrix-selected-billing.csv');
   const expected = csv('--platforms', 'hosting', '--area', 'billing');
   assert.equal(await download(), expected);
   assert.match(get('#save-status').textContent, /1 unsaved change/);
   get('#undo-audit').click();
   assert.equal(await download(), expected.replace('Follow up', 'Pending'));
   get('#report-platforms input[value=hosting]').click();
-  assert.ok(button.hidden && button.disabled && get('#matrix-csv-help').hidden);
+  assert.ok(button.hidden && button.disabled && get('#report-csv-help').hidden);
   get('#report-platforms input[value=ga4]').click();
   change(get('#report-view'), 'tasks');
+  assert.ok(!button.hidden && !button.disabled);
+  assert.equal(button.textContent, 'Download tasks (.csv)');
+  change(get('#report-view'), 'summary');
+  assert.ok(button.hidden && button.disabled && get('#report-csv-help').hidden);
+});
+
+test('offline task CSV follows report filters, live marks and undo without saving edits', async t => {
+  const {current, marked} = mergeFiles(t);
+  const {window, get} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
+  const change = (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new window.Event('change', {bubbles: true}));
+  };
+  const button = get('#download-report-csv');
+  change(get('#report-view'), 'tasks');
+  change(get('#report-area'), 'Billing');
+  change(get('#task-status'), 'Follow up');
+  get('#report-platforms input[value=ga4]').click();
+  assert.ok(button.hidden && button.disabled && get('#report-csv-help').hidden);
+  change(window.document.querySelectorAll('#audit-platforms select')[7], 'Follow up');
+  assert.ok(!button.hidden && !button.disabled && !get('#report-csv-help').hidden);
+  fs.writeFileSync(current, marked(...Array(7).fill('Pending'), 'Follow up'));
+  const expected = run('status', '--current', current, '--tasks', '--area', 'billing', '--platforms', 'hosting',
+    '--task-status', 'follow-up', '--format', 'csv');
+  assert.equal(expected.status, 0, expected.stderr);
+  assert.equal(await downloadAudit(window, get, '#download-report-csv', 'ownfirst-tasks-selected-billing-follow-up.csv'), expected.stdout);
+  assert.match(get('#save-status').textContent, /1 unsaved change/);
+  get('#undo-audit').click();
+  assert.ok(button.hidden && button.disabled);
+  change(get('#task-status'), 'Pending');
+  assert.ok(!button.disabled);
+  get('#report-platforms input[value=hosting]').click();
   assert.ok(button.hidden && button.disabled);
 });
 

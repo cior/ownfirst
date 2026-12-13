@@ -45,7 +45,7 @@
   const matrixCheck = document.getElementById('matrix-check');
   const copyReport = document.getElementById('copy-report');
   const downloadReport = document.getElementById('download-report');
-  const downloadMatrix = document.getElementById('download-matrix');
+  const downloadReportCsv = document.getElementById('download-report-csv');
   const reportText = document.getElementById('report-text');
   const recheck = document.getElementById('recheck');
   const recheckPlatforms = document.getElementById('recheck-platforms');
@@ -241,8 +241,10 @@
     const report = selectedReport('md');
     const message = report ? report.emptyMessage || '' : 'Select a platform to share a report.';
     reportText.hidden = copyReport.disabled = downloadReport.disabled = Boolean(message);
-    downloadMatrix.hidden = downloadMatrix.disabled = !report?.matrix;
-    document.getElementById('matrix-csv-help').hidden = downloadMatrix.hidden;
+    const tasks = reportView.value === 'tasks';
+    downloadReportCsv.textContent = tasks ? 'Download tasks (.csv)' : 'Download table (.csv)';
+    downloadReportCsv.hidden = downloadReportCsv.disabled = Boolean(message) || reportView.value === 'summary';
+    document.getElementById('report-csv-help').hidden = downloadReportCsv.hidden;
     document.getElementById('report-status').textContent = message;
     showReportTable(report?.matrix, markChanges);
     reportText.value = message ? '' : report.text;
@@ -1039,7 +1041,7 @@
   downloadReport.addEventListener('click', () => {
     download(reportText.value, 'text/markdown;charset=utf-8', reportFilename('md'));
   });
-  downloadMatrix.addEventListener('click', () => {
+  downloadReportCsv.addEventListener('click', () => {
     const report = selectedReport('csv');
     if (report) download(report.text, 'text/csv;charset=utf-8', reportFilename('csv'));
   });

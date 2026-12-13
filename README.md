@@ -365,6 +365,16 @@ node dist/cli.js status --current march.csv --matrix --area billing --format jso
 
 The order in `--platforms` sets the column order. JSON lists the rows in `areas` and gives each platform a `marks` object keyed by area, such as `{"Billing":"Follow up"}`. Choose either `--matrix` or `--tasks`.
 
+### Open the table in a spreadsheet
+
+In **Side-by-side table**, choose **Download table (.csv)**. For a billing meeting, select **Billing** and the platforms you want to discuss. The spreadsheet will have one row of marks, with any unverified guidance warnings in the column headings. If you omit platforms, the first heading says **Area (selected platforms only)**.
+
+```sh
+node dist/cli.js status --current march.csv --matrix --format csv --area billing --platforms ga4,hosting
+```
+
+The table includes current edits and omits names, check instructions and totals. To save your work for another session, use **Download audit CSV**. The builder can’t restore marks from a table CSV.
+
 ### Turn open checks into a task list
 
 To paste unfinished work into an issue, choose **Open tasks only** under **Report type**. Each Markdown checkbox includes the platform, any guidance warning, the area, the current mark and the full check. For example, if you select **Billing** and only Hosting needs an answer, you get one task.

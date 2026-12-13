@@ -44,6 +44,7 @@
   const matrixCheck = document.getElementById('matrix-check');
   const copyReport = document.getElementById('copy-report');
   const downloadReport = document.getElementById('download-report');
+  const downloadMatrix = document.getElementById('download-matrix');
   const reportText = document.getElementById('report-text');
   const recheck = document.getElementById('recheck');
   const recheckPlatforms = document.getElementById('recheck-platforms');
@@ -229,14 +230,20 @@
     region.append(table);
   }
 
-  function updateReport(markChanges) {
+  function selectedReport(format) {
     const rows = selectedRows(reportPlatforms);
-    const report = statusReport(rows, 'md', reportArea.value, rows.length < auditRows.length, reportView.value);
-    const message = !rows.length ? 'Select a platform to share a report.'
+    return rows.length ? statusReport(rows, format, reportArea.value, rows.length < auditRows.length, reportView.value) : null;
+  }
+
+  function updateReport(markChanges) {
+    const report = selectedReport('md');
+    const message = !report ? 'Select a platform to share a report.'
       : reportView.value === 'tasks' && !report.open ? 'No open checks in this selection.' : '';
     reportText.hidden = copyReport.disabled = downloadReport.disabled = Boolean(message);
+    downloadMatrix.hidden = downloadMatrix.disabled = !report?.matrix;
+    document.getElementById('matrix-csv-help').hidden = downloadMatrix.hidden;
     document.getElementById('report-status').textContent = message;
-    showReportTable(message ? undefined : report.matrix, markChanges);
+    showReportTable(report?.matrix, markChanges);
     reportText.value = message ? '' : report.text;
   }
 
@@ -1020,11 +1027,18 @@
   }
   document.getElementById('copy-message').addEventListener('click', () => copy(messageField));
   copyReport.addEventListener('click', () => copy(reportText));
-  downloadReport.addEventListener('click', () => {
+  function reportFilename(extension) {
     const partial = reportPlatforms.querySelector('input:not(:checked)');
     const suffix = (partial ? '-selected' : '') + (reportArea.value ? '-' + reportArea.value.toLowerCase() : '');
     const name = {tasks: 'ownfirst-tasks', summary: 'ownfirst-status', matrix: 'ownfirst-matrix'}[reportView.value];
-    download(reportText.value, 'text/markdown;charset=utf-8', `${name}${suffix}.md`);
+    return `${name}${suffix}.${extension}`;
+  }
+  downloadReport.addEventListener('click', () => {
+    download(reportText.value, 'text/markdown;charset=utf-8', reportFilename('md'));
+  });
+  downloadMatrix.addEventListener('click', () => {
+    const report = selectedReport('csv');
+    if (report) download(report.text, 'text/csv;charset=utf-8', reportFilename('csv'));
   });
   copyQuestions.addEventListener('click', () => copy(followUpDraft));
   copyDisagreements.addEventListener('click', () => copy(mergeDraft));

@@ -1,4 +1,4 @@
-import { type AuditRow, markdownEscape } from './core.js';
+import { type AuditRow, csvCell, markdownEscape } from './core.js';
 import { platformLabel } from './snapshot.js';
 
 interface PlatformStatus {
@@ -11,7 +11,8 @@ interface PlatformStatus {
 }
 
 // Callers select whole platforms before we narrow the report to an area.
-export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilter = '', partial = false, view: 'summary' | 'tasks' | 'matrix' = 'summary') {
+export function statusReport(audit: AuditRow[], format: 'md' | 'json' | 'csv', areaFilter = '', partial = false, view: 'summary' | 'tasks' | 'matrix' = 'summary') {
+  if (format === 'csv' && view !== 'matrix') throw new Error('Use --matrix for CSV status reports.');
   const rows = areaFilter ? audit.filter(row => row.area === areaFilter) : audit;
   const scope = {version: 1, area: areaFilter || undefined, selectedPlatformsOnly: partial || undefined};
   const heading = {tasks: '# Open audit tasks', summary: '# Audit status', matrix: '# Audit status by area'}[view];
@@ -57,6 +58,16 @@ export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilte
       marks: Object.fromEntries(rows.filter(row => row.platform === platform).map(row => [row.area, row.status]))
     }))
   } : undefined;
+  if (format === 'csv' && matrix) {
+    const header = partial ? 'Area (selected platforms only)' : 'Area';
+    const columns = matrix.platforms.map(({platform, unverified}) =>
+      platform + (unverified ? ' (Unverified guidance)' : ''));
+    const table = [
+      [header, ...columns],
+      ...matrix.areas.map(area => [area, ...matrix.platforms.map(column => column.marks[area]!)])
+    ];
+    return {open, text: table.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n'};
+  }
   if (format === 'json') {
     const report = {...scope, open, totals, ...(matrix ?? {platforms})};
     return {open, text: JSON.stringify(report, null, 2) + '\n'};

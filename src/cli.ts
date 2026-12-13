@@ -13,7 +13,8 @@ ownfirst generate --platforms ga4,gtm --client NAME --agency NAME --format md|ht
 ownfirst message --platforms ga4,gtm --client NAME --agency NAME
 ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
-ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--tasks | --matrix] [--format md|json] [--fail-on-open]
+ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--tasks | --matrix] [--format md|json|csv] [--fail-on-open]
+  CSV status reports require --matrix.
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--since FILE | --reminders FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
 ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [${comparisonFlags.join(' | ')}]
@@ -81,7 +82,7 @@ async function main(args:string[]):Promise<number>{
    const selected = '--platforms' in flags ? selectAuditRows(rows, selectPlatforms().map(p => p.name)) : rows;
    if (command === 'status') {
      const format = flags['--format'] ?? 'md';
-     if (format !== 'md' && format !== 'json') throw new Error('status format must be md or json');
+     if (format !== 'md' && format !== 'json' && format !== 'csv') throw new Error('status format must be md, json, or csv');
      if (flags['--tasks'] && flags['--matrix']) throw new Error('Choose either --tasks or --matrix');
      const view = flags['--matrix'] ? 'matrix' : flags['--tasks'] ? 'tasks' : 'summary';
      const report = statusReport(selected, format, area, selected.length < rows.length, view);

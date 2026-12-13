@@ -131,7 +131,9 @@ export function buildUi(platforms: Platform[]): string {
 <div class="actions">
 <button type="button" class="text-button" id="copy-report">Copy report</button>
 <button type="button" class="text-button" id="download-report">Download report (.md)</button>
+<button type="button" class="text-button" id="download-matrix" aria-describedby="matrix-csv-help" hidden disabled>Download table (.csv)</button>
 </div>
+<p class="audit-note" id="matrix-csv-help" hidden>The table CSV is for spreadsheets. To resume later, use Download audit CSV above.</p>
 </details>
 <details id="recheck">
 <summary>Start a repeat review</summary>

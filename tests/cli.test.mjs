@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {audit,checkLinks,guide,html,loadPlatforms} from '../dist/core.js';
+import {statusReport} from '../dist/status.js';
 const run=(...args)=>spawnSync(process.execPath,['dist/cli.js',...args],{encoding:'utf8'});
 test('all platform files validate and carry provenance',()=>{const p=loadPlatforms();assert.equal(p.length,9);for(const item of p){assert.ok(item.sources.length);assert.ok(item.role&&item.avoid&&item.client_owns);for(const s of item.sources){assert.ok(s.url.startsWith('https://'));if(s.verification_status==='verified')assert.match(s.last_verified,/^\d{4}-\d{2}-\d{2}$/);}}});
 test('list, validate, errors, and unknown flags',()=>{assert.equal(run('validate').status,0);const list=run('list');assert.equal(list.status,0);assert.match(list.stdout,/ga4/);assert.equal(run('xyz').status,2);assert.equal(run('list','--invalid','x').status,2);assert.equal(run('audit','--format','html').status,2);});
@@ -3118,6 +3119,77 @@ test('status --matrix aligns shuffled checks with requested columns and scopes t
     assert.equal(invalid.status, 2);
     assert.equal(invalid.stdout, '');
   }
+});
+
+test('matrix CSV keeps column order and warnings, and validates excluded checks before export', t => {
+  const {current, marked} = mergeFiles(t);
+  const [header, ...rows] = marked('Reviewed', 'Follow up', 'Pending', 'Pending', 'Pending', 'Pending',
+    'Follow up', 'N/A').trimEnd().split('\r\n');
+  const input = [header, ...rows.reverse()].join('\n');
+  fs.writeFileSync(current, input);
+  const csv = (...args) => run('status', '--current', current, '--format', 'csv', '--fail-on-open', ...args);
+  const all = csv('--matrix', '--platforms', 'hosting,ga4');
+  assert.equal(all.status, 1, all.stderr);
+  assert.equal(all.stdout, [
+    '"Area","Hosting (Unverified guidance)","Google Analytics 4"',
+    '"Ownership","Follow up","Reviewed"',
+    '"Billing","N/A","Follow up"',
+    '"Access","Pending","Pending"',
+    '"Security","Pending","Pending"',
+    '"Offboarding","Pending","Pending"',
+    '"Evidence","Pending","Pending"', ''
+  ].join('\r\n'));
+  const selected = () => csv('--matrix', '--area', 'billing', '--platforms', 'hosting');
+  const billing = selected();
+  assert.equal(billing.status, 0, billing.stderr);
+  assert.equal(billing.stdout, '"Area (selected platforms only)","Hosting (Unverified guidance)"\r\n"Billing","N/A"\r\n');
+  assert.equal(fs.readFileSync(current, 'utf8'), input);
+  const tasks = csv('--tasks');
+  assert.match(tasks.stderr, /Use --matrix/);
+  fs.writeFileSync(current, input.replace('"Reviewed"', '"Invalid"'));
+  for (const invalid of [tasks, selected()]) {
+    assert.equal(invalid.status, 2);
+    assert.equal(invalid.stdout, '');
+  }
+});
+
+test('matrix CSV quotes raw spreadsheet headers without Markdown escapes', () => {
+  const row = {platform: '=Demo, "A_B"', unverified: false, area: 'Billing', check: 'Demo', status: 'Reviewed'};
+  const report = statusReport([row], 'csv', '', false, 'matrix');
+  assert.equal(report.text, `"Area","'=Demo, ""A_B"""\r\n"Billing","Reviewed"\r\n`);
+});
+
+test('offline table CSV matches the CLI through edits and undo without saving the full audit', async t => {
+  const {current, marked} = mergeFiles(t);
+  const {window, get} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
+  const change = (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new window.Event('change', {bubbles: true}));
+  };
+  const button = get('#download-matrix');
+  assert.ok(button.hidden && button.disabled);
+  get('#report').open = true;
+  change(get('#report-view'), 'matrix');
+  assert.ok(!button.hidden && !button.disabled && !get('#matrix-csv-help').hidden);
+  fs.writeFileSync(current, marked());
+  const csv = (...args) => run('status', '--current', current, '--matrix', '--format', 'csv', ...args).stdout;
+  assert.equal(await downloadAudit(window, get, '#download-matrix', 'ownfirst-matrix.csv'), csv());
+  change(get('#report-area'), 'Billing');
+  get('#report-platforms input[value=ga4]').click();
+  get('#edit-matrix').click();
+  change(get('#report-matrix select'), 'Follow up');
+  fs.writeFileSync(current, marked(...Array(7).fill('Pending'), 'Follow up'));
+  const download = () => downloadAudit(window, get, '#download-matrix', 'ownfirst-matrix-selected-billing.csv');
+  const expected = csv('--platforms', 'hosting', '--area', 'billing');
+  assert.equal(await download(), expected);
+  assert.match(get('#save-status').textContent, /1 unsaved change/);
+  get('#undo-audit').click();
+  assert.equal(await download(), expected.replace('Follow up', 'Pending'));
+  get('#report-platforms input[value=hosting]').click();
+  assert.ok(button.hidden && button.disabled && get('#matrix-csv-help').hidden);
+  get('#report-platforms input[value=ga4]').click();
+  change(get('#report-view'), 'tasks');
+  assert.ok(button.hidden && button.disabled);
 });
 
 test('offline matrix tracks edits and undo, exports just the visible selection and clears stale cells', async t => {

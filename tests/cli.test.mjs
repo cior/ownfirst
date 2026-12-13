@@ -2085,6 +2085,85 @@ test('unsaved edits follow the full CSV across filters, assignment exports and h
   assert.equal(warnsOnExit(window), false);
 });
 
+test('revert restores selected marks from the full CSV and keeps later edits across filters and history', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, restore, compare, values} = await restoreFixture(t, platforms);
+  const {marked} = mergeFiles(t);
+  window.confirm = () => true;
+  await restore(marked('Follow up', 'Pending', 'Pending', 'Pending', 'Pending', 'Pending', 'N/A'));
+  const controls = window.document.querySelectorAll('#audit-platforms select');
+  const change = (control, value) => {
+    control.value = value;
+    control.dispatchEvent(new window.Event('change'));
+  };
+  change(controls[0], 'Reviewed');
+  change(controls[6], 'Follow up');
+  change(controls[1], 'Reviewed');
+  const edited = values();
+  change(get('#audit-area'), 'Billing');
+  await compare(marked());
+  const panel = get('#unsaved-audit');
+  panel.open = true;
+  const revert = get('#revert-marks');
+  assert.ok(revert.disabled);
+  get('#unsaved-list li:first-child label').click();
+  get('#unsaved-list li:last-child label').click();
+  assert.equal(revert.textContent, 'Revert selected marks (2)');
+  assert.deepEqual(values(), edited);
+  revert.click();
+  const reverted = edited.slice();
+  reverted[0] = 'Follow up';
+  reverted[6] = 'N/A';
+  assert.deepEqual(values(), reverted);
+  assert.equal(get('#audit-area').value, 'Billing');
+  assert.equal(get('#unsaved-list').textContent, 'Google Analytics 4 — Billing: Pending → Reviewed');
+  assert.ok(revert.disabled && warnsOnExit(window));
+  assert.equal(window.document.activeElement, get('#unsaved-audit summary'));
+  assert.match(get('#changes').value, /Ownership: Pending → N\/A/);
+  assert.match(get('#follow-up-draft').value, /Google Analytics 4/);
+  assert.doesNotMatch(get('#follow-up-draft').value, /Hosting/);
+  assert.equal(get('#undo-audit').textContent, 'Undo revert');
+  get('#undo-audit').click();
+  assert.deepEqual(values(), edited);
+  get('#redo-audit').click();
+  assert.deepEqual(values(), reverted);
+  assert.equal(await downloadAudit(window, get), marked('Follow up', 'Reviewed', 'Pending', 'Pending', 'Pending', 'Pending', 'N/A'));
+});
+
+test('revert clears stale choices and respects a new export, platform changes and fresh marks', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, values} = await restoreFixture(t, platforms);
+  const revert = get('#revert-marks');
+  const changeFirst = value => {
+    const control = get('#audit-platforms select');
+    control.value = value;
+    control.dispatchEvent(new window.Event('change'));
+  };
+  changeFirst('Reviewed');
+  get('#unsaved-list input').click();
+  changeFirst('Follow up');
+  assert.ok(revert.disabled && !get('#unsaved-list input').checked);
+  get('#unsaved-list input').click();
+  revert.click();
+  assert.equal(values()[0], 'Pending');
+  assert.equal(warnsOnExit(window), false);
+  assert.equal(window.document.activeElement, get('#undo-audit'));
+  get('#undo-audit').click();
+  get('#unsaved-list input').click();
+  await downloadAudit(window, get);
+  assert.ok(revert.disabled && get('#unsaved-audit').hidden);
+  get('[name=platform][value=hosting]').click();
+  get('#builder').requestSubmit();
+  assert.ok(revert.hidden && !get('#unsaved-list input'));
+  changeFirst('N/A');
+  assert.equal(get('#unsaved-list input').checked, false);
+  get('#unsaved-list input').click();
+  revert.click();
+  assert.equal(values()[0], 'Follow up');
+  assert.equal(get('#unsaved-list').textContent, 'Removed Hosting from the audit');
+  assert.ok(revert.hidden && warnsOnExit(window));
+});
+
 test('resume and restore set the baseline only after confirmation, including after a merge', async t => {
   const platforms = loadPlatforms().filter(p => p.id === 'ga4');
   const {window, get, resume, chooseFile} = await setupFixture(t, platforms);

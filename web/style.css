@@ -7,7 +7,11 @@
 #save-status:empty{display:none}
 #unsaved-audit{background:#fff5e7;color:#744518;border-radius:8px;padding:12px;font-size:12px;line-height:1.5}
 #unsaved-audit summary{font-weight:650;cursor:pointer}
-#unsaved-list{margin:8px 0 0;padding-left:18px}
+#unsaved-list{margin:8px 0 0;padding:0;list-style:none}
+#unsaved-list label{display:flex;gap:8px;align-items:start;padding:5px 0;cursor:pointer;font:inherit;color:inherit}
+#unsaved-list input{flex:none;margin:3px 0 0;accent-color:#355f4c}
+#revert-marks{margin-top:8px}
+#revert-marks:disabled{opacity:.6;cursor:default}
 #report,#comparison,#follow-up,#merge-preview,#assignment,#recheck{margin-bottom:12px;background:#f4f7f0;border-radius:8px;padding:12px}
 #assignment fieldset,#question-selection,#recheck-selection,#report-selection,#comparison-selection{margin:12px 0}
 #question-status:empty,#report-status:empty{display:none}

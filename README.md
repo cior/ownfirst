@@ -36,6 +36,10 @@ Expand **Review unsaved changes** beside the CSV controls to see each changed ma
 
 Undoing an edit or changing a mark back removes it from the list. Comparing an earlier CSV, previewing a teammate’s file or downloading an assignment leaves the list intact. Applying teammate edits updates it.
 
+To fix an earlier mistake and keep your later work, select the affected checks and choose **Revert selected marks**. Each selected check returns to the mark before the arrow. For example, reverting **Reviewed → Pending** restores **Reviewed**. A check without a saved mark returns to **Pending**.
+
+Choose **Undo revert** to bring the whole group back. Reverting marks leaves the platform list unchanged. Editing a mark or downloading a new full CSV clears the selection.
+
 While changes remain, the page requests a browser warning on close or reload. Some browsers skip this warning. **Download audit CSV** resets the list when the page requests the download. Check that the file finished downloading before you leave. If you canceled the download, select **Download audit CSV** again.
 
 ### Undo a mark or a batch of changes

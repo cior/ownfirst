@@ -24,6 +24,9 @@
   const auditArea = document.getElementById('audit-area');
   const auditStatus = document.getElementById('audit-status');
   const auditPlatforms = document.getElementById('audit-platforms');
+  const unsavedPanel = document.getElementById('unsaved-audit');
+  const unsavedList = document.getElementById('unsaved-list');
+  const revertMarks = document.getElementById('revert-marks');
   const undo = document.getElementById('undo-audit');
   const redo = document.getElementById('redo-audit');
   const historyStatus = document.getElementById('history-status');
@@ -84,34 +87,61 @@
     if (lastFullCsv) {
       const current = new Map(auditRows.map(row => [row.platformId, row.platform]));
       for (const [id, name] of current) {
-        if (!lastFullCsv.platforms.has(id)) edits.push(`Added ${name} to the audit`);
+        if (!lastFullCsv.platforms.has(id)) edits.push({text: `Added ${name} to the audit`});
       }
       for (const [id, {name}] of lastFullCsv.platforms) {
-        if (!current.has(id)) edits.push(`Removed ${name} from the audit`);
+        if (!current.has(id)) edits.push({text: `Removed ${name} from the audit`});
       }
     }
-    for (const row of auditRows) {
+    for (const [index, row] of auditRows.entries()) {
       const before = previousMark(row);
-      if (before !== row.status) edits.push(`${row.platform} — ${row.area}: ${before} → ${row.status}`);
+      if (before !== row.status) edits.push({index, text: `${row.platform} — ${row.area}: ${before} → ${row.status}`});
     }
     return edits;
   }
 
+  function updateRevertSelection() {
+    const count = unsavedList.querySelectorAll('input:checked').length;
+    revertMarks.disabled = !count;
+    revertMarks.textContent = 'Revert selected marks' + (count ? ` (${count})` : '');
+  }
+
+  unsavedList.addEventListener('change', updateRevertSelection);
+  revertMarks.addEventListener('click', () => {
+    const selected = new Set(Array.from(unsavedList.querySelectorAll('input:checked'), box => Number(box.value)));
+    if (!selected.size) return;
+    const marks = auditRows.map((row, index) => selected.has(index) ? previousMark(row) : row.status);
+    const count = applyMarks(marks, 'revert');
+    historyStatus.textContent = `Reverted ${count} ${count === 1 ? 'mark' : 'marks'}.`;
+    (unsavedPanel.hidden ? undo : unsavedPanel.querySelector('summary')).focus();
+  });
+
   function updateSaveStatus() {
     const edits = unsavedChanges();
-    const panel = document.getElementById('unsaved-audit');
     const status = document.getElementById('save-status');
-    document.getElementById('unsaved-list').replaceChildren(...edits.map(text => {
+    // A new set of marks or a new CSV baseline requires a fresh selection.
+    unsavedList.replaceChildren(...edits.map(({text, index}) => {
       const item = document.createElement('li');
-      item.textContent = text;
+      if (index === undefined) {
+        item.textContent = text;
+      } else {
+        const label = document.createElement('label');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = String(index);
+        label.append(box, text);
+        item.append(label);
+      }
       return item;
     }));
-    panel.hidden = !edits.length;
+    revertMarks.hidden = document.getElementById('revert-help').hidden = !unsavedList.querySelector('input');
+    updateRevertSelection();
+    unsavedPanel.hidden = !edits.length;
     if (edits.length) {
       status.textContent = `${edits.length} unsaved ${edits.length === 1 ? 'change' : 'changes'}. Download the full audit CSV before leaving.`;
       window.addEventListener('beforeunload', warnBeforeLeaving);
     } else {
-      panel.open = false;
+      unsavedPanel.open = false;
       status.textContent = !lastFullCsv ? '' : lastFullCsv.exported
         ? 'Matches the last export. Check that the download finished before closing.'
         : 'Matches the loaded audit CSV.';

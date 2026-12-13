@@ -32,7 +32,9 @@ export function buildUi(platforms: Platform[]): string {
 <p class="audit-note" id="audit-help">Download your marks before closing this page. On a fresh page, use Resume from audit CSV. Here, Restore audit CSV requires the same platforms. It omits both names, so check that the file belongs to this client.</p>
 <details id="unsaved-audit" hidden>
 <summary>Review unsaved changes</summary>
+<p id="revert-help">Select marks to return to the value before the arrow. Platform changes stay in place. You can undo the group in one step.</p>
 <ul id="unsaved-list"></ul>
+<button type="button" class="secondary" id="revert-marks" aria-describedby="revert-help" disabled>Revert selected marks</button>
 </details>
 <p class="audit-note" id="save-status" role="status"></p>
 <div class="actions">

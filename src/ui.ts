@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareAuditRows, comparisonCsv, comparisonLines } from './compare.js';
 import { platformLabel } from './snapshot.js';
-import { checkedCsvTasks, checkedTasks, statusReport } from './status.js';
+import { checkedCsvTasks, checkedTasks, spreadsheet, statusReport, taskCsv } from './status.js';
 import { mergeDecision } from './merge.js';
 import { type Platform, safeText, markdownEscape, guide, auditItems, platformAudit, csvCell, auditCsv, readCsv, readAuditCsv, statuses, clientMessage, selectFollowUps, followUpQuestions, planRecheck, html } from './core.js';
 
@@ -144,7 +144,7 @@ export function buildUi(platforms: Platform[]): string {
 </details>
 <details id="task-import">
 <summary>Import completed tasks from CSV</summary>
-<p class="audit-note" id="task-csv-help">Check the client first. Task files omit names. Add a sixth column named <strong>Done</strong> to a downloaded task CSV. Enter <strong>x</strong> for completed tasks and leave the rest blank. Keep the original five columns unchanged. Importing replaces the selection below for your review.</p>
+<p class="audit-note" id="task-csv-help">Check the client first. Task files omit names. If the sixth column <strong>Done</strong> is missing, add it. Enter <strong>x</strong> for completed tasks and leave the rest blank. Keep the original five columns unchanged. Importing replaces the selection below for your review.</p>
 <button type="button" class="text-button" id="choose-task-csv" aria-describedby="task-csv-help">Choose task CSV</button>
 <input type="file" id="task-file" accept=".csv,text/csv" aria-label="Completed tasks CSV" hidden>
 </details>
@@ -228,7 +228,9 @@ export function buildUi(platforms: Platform[]): string {
 <div class="actions">
 <button type="button" class="text-button" id="copy-still-open">Copy open checks</button>
 <button type="button" class="text-button" id="download-still-open" hidden disabled>Download open checks (.csv)</button>
+<button type="button" class="text-button" id="tasks-still-open" hidden disabled>Download task sheet (.csv)</button>
 </div>
+<p class="audit-note">Mark completed tasks with an x in Done, then import the sheet under Open tasks only.</p>
 </details>
 <details id="reopened" hidden>
 <summary>Reopened checks</summary>
@@ -237,7 +239,9 @@ export function buildUi(platforms: Platform[]): string {
 <div class="actions">
 <button type="button" class="text-button" id="copy-reopened">Copy reopened checks</button>
 <button type="button" class="text-button" id="download-reopened" hidden disabled>Download reopened checks (.csv)</button>
+<button type="button" class="text-button" id="tasks-reopened" hidden disabled>Download task sheet (.csv)</button>
 </div>
+<p class="audit-note">Mark completed tasks with an x in Done, then import the sheet under Open tasks only.</p>
 </details>
 <details id="closed" hidden>
 <summary>Newly closed checks</summary>
@@ -272,6 +276,8 @@ export function buildUi(platforms: Platform[]): string {
 <script>const DATA = ${payload}; const auditItems = DATA.auditItems; const safeText = ${safeText.toString()}; const markdownEscape = ${markdownEscape.toString()}; const platformAudit = ${platformAudit.toString()}; const csvCell = ${csvCell.toString()}; const auditCsv = ${auditCsv.toString()};
 const statuses = ${JSON.stringify(statuses)}; const readCsv = ${readCsv.toString()}; const readAuditCsv = ${readAuditCsv.toString()};
 const platformLabel = ${platformLabel.toString()};
+const spreadsheet = ${spreadsheet.toString()};
+const taskCsv = ${taskCsv.toString()};
 const statusReport = ${statusReport.toString()};
 const checkedTasks = ${checkedTasks.toString()};
 const checkedCsvTasks = ${checkedCsvTasks.toString()};

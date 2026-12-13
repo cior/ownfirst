@@ -60,14 +60,24 @@ export function checkedCsvTasks(report: ReturnType<typeof statusReport>, csv: st
   return checked;
 }
 
+export function spreadsheet(table: string[][]) {
+  return table.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+export function taskCsv(tasks: AuditRow[], withDone = false) {
+  const table = [
+    ['Task', 'Platform', 'Area', 'Status', 'Warning'],
+    ...tasks.map(row => [row.check, row.platform, row.area, row.status, row.unverified ? 'Unverified guidance' : ''])
+  ];
+  if (withDone) table.forEach((row, index) => row.push(index === 0 ? 'Done' : ''));
+  return spreadsheet(table);
+}
+
 // Callers select whole platforms before we narrow the report to an area.
 export function statusReport(
   audit: AuditRow[], format: 'md' | 'json' | 'csv', areaFilter = '', partial = false,
   view: 'summary' | 'tasks' | 'matrix' = 'summary', taskStatus: '' | 'Pending' | 'Follow up' = ''
 ) {
-  function spreadsheet(table: string[][]) {
-    return table.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
-  }
   const rows = areaFilter ? audit.filter(row => row.area === areaFilter) : audit;
   const scope = {version: 1, area: areaFilter || undefined, selectedPlatformsOnly: partial || undefined};
   const heading = {tasks: '# Open audit tasks', summary: '# Audit status', matrix: '# Audit status by area'}[view];
@@ -81,10 +91,7 @@ export function statusReport(
     const open = tasks.length;
     if (format === 'csv') {
       // Keep a distinct header even when every check in the saved audit is open.
-      return {open, tasks, text: spreadsheet([
-        ['Task', 'Platform', 'Area', 'Status', 'Warning'],
-        ...tasks.map(row => [row.check, row.platform, row.area, row.status, row.unverified ? 'Unverified guidance' : ''])
-      ])};
+      return {open, tasks, text: taskCsv(tasks)};
     }
     if (format === 'json') {
       return {open, text: JSON.stringify({...scope, taskStatus: taskStatus || undefined, open, tasks}, null, 2) + '\n'};

@@ -20,7 +20,8 @@ ownfirst complete --current FILE (--from FILE | --from-csv FILE) [--platforms ga
   Preview checked Markdown tasks or task CSV rows with x in a sixth column named Done. Use --out to save a new full audit CSV.
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--since FILE | --reminders FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
-ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json|csv] [${comparisonFlags.join(' | ')}]
+ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json|csv|task-csv] [${comparisonFlags.join(' | ')}]
+  With --still-open or --reopened, use --format task-csv to get a blank Done column for complete --from-csv.
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
 ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--area AREA] [--out FILE]
 ownfirst merge --sent FILE --current FILE --teammate FILE --platforms ga4,gtm [--area AREA] [--out FILE]
@@ -131,7 +132,7 @@ async function main(args:string[]):Promise<number>{
  }
  if (command === 'compare') {
    const format = flags['--format'] ?? 'md';
-   if (format !== 'md' && format !== 'json' && format !== 'csv') throw new Error('compare format must be md, json, or csv');
+   if (format !== 'md' && format !== 'json' && format !== 'csv' && format !== 'task-csv') throw new Error('compare format must be md, json, csv, or task-csv');
    const selected = comparisonFlags.filter(key => flags[key]);
    if (selected.length > 1) throw new Error(`Choose only one of ${comparisonFlags.join(', ')}`);
    const filter = selected[0] && comparisonFilters[selected[0]];

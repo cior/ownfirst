@@ -1,5 +1,6 @@
 import { type AuditRow, csvCell } from './core.js';
 import { platformLabel, readAuditFile } from './snapshot.js';
+import { taskCsv } from './status.js';
 
 // Both inputs contain complete platforms with checks in template order.
 export function compareAuditRows(earlier: AuditRow[], current: AuditRow[], platforms?: string[], areaFilter = '') {
@@ -21,6 +22,7 @@ export function compareAuditRows(earlier: AuditRow[], current: AuditRow[], platf
   const changes = [];
   const stillOpen = [];
   const reopened = [];
+  const tasks: Record<'stillOpen' | 'reopened', AuditRow[]> = {stillOpen: [], reopened: []};
   const closed = [];
   const closedTotals = {reviewed: 0, notApplicable: 0};
   const isOpen = (mark: AuditRow['status']) => mark === 'Pending' || mark === 'Follow up';
@@ -37,15 +39,21 @@ export function compareAuditRows(earlier: AuditRow[], current: AuditRow[], platf
       added.push({platform, unverified: rows[0]!.unverified});
       continue;
     }
-    for (const [index, {area, status, unverified}] of rows.entries()) {
+    for (const [index, row] of rows.entries()) {
+      const {area, status, unverified} = row;
       if (areaFilter && area !== areaFilter) continue;
       comparedChecks++;
       const from = previous[index]!.status;
       const check = {platform, area, from, to: status, unverified};
       if (from !== status) changes.push(check);
       if (isOpen(status)) {
-        if (isOpen(from)) stillOpen.push(check);
-        else reopened.push(check);
+        if (isOpen(from)) {
+          stillOpen.push(check);
+          tasks.stillOpen.push(row);
+        } else {
+          reopened.push(check);
+          tasks.reopened.push(row);
+        }
       } else if (isOpen(from)) {
         closed.push(check);
         if (status === 'Reviewed') closedTotals.reviewed++;
@@ -53,7 +61,7 @@ export function compareAuditRows(earlier: AuditRow[], current: AuditRow[], platf
       }
     }
   }
-  return {comparedChecks, selectedPlatformsOnly, added, removed, changes, stillOpen, reopened, closed, closedTotals};
+  return {comparedChecks, selectedPlatformsOnly, added, removed, changes, stillOpen, reopened, tasks, closed, closedTotals};
 }
 
 export function comparisonLines(checks: ReturnType<typeof compareAuditRows>['stillOpen'], label: typeof platformLabel) {
@@ -79,10 +87,14 @@ export function comparisonCsv(result: ReturnType<typeof compareAuditRows>, filte
   return rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 
-export function compareAudits(earlier: string, current: string, template: AuditRow[], format: 'md' | 'json' | 'csv', filter?: ComparisonFilter, platforms?: string[], areaFilter = ''): string {
+export function compareAudits(earlier: string, current: string, template: AuditRow[], format: 'md' | 'json' | 'csv' | 'task-csv', filter?: ComparisonFilter, platforms?: string[], areaFilter = ''): string {
   const result = compareAuditRows(
     readAuditFile(earlier, 'earlier', template), readAuditFile(current, 'current', template), platforms, areaFilter);
   if (format === 'csv') return comparisonCsv(result, filter);
+  if (format === 'task-csv') {
+    if (!filter || filter === 'closed') throw new Error('Use --format task-csv with --still-open or --reopened.');
+    return taskCsv(result.tasks[filter], true);
+  }
   const {comparedChecks, selectedPlatformsOnly, added, removed, changes, closedTotals} = result;
   const scope = selectedPlatformsOnly ? ['Selected platforms only.', ''] : [];
   const area = areaFilter || undefined;

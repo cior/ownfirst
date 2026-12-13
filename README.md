@@ -274,6 +274,24 @@ node dist/cli.js compare --earlier january.csv --current march.csv --area billin
 
 Choose fresh output filenames because shell redirection replaces existing files. The CLI also accepts `--still-open` or `--closed` with CSV. An empty list produces a header alone in the CLI and hides the corresponding download in the builder.
 
+### Turn a comparison into a task sheet
+
+To revisit just the billing checks that reopened, select **Billing** under **Area to compare**. Expand **Reopened checks** and choose **Download task sheet (.csv)**. Use the same button under **Open in both reviews** for unfinished work carried over from the earlier review.
+
+Each sheet includes the task instructions, platform, area, current mark, guidance warning and a blank **Done** column. Only shared platforms qualify. Check that the sheet belongs to this client because it omits names.
+
+Enter `x` in **Done** for each completed task. Keep the other cells unchanged. In **Open tasks only**, make sure the report filters include every row on the sheet. Choose **Review open tasks** → **Import completed tasks from CSV**, check the selection and choose **Mark selected as Reviewed**.
+
+You can also export a sheet with `--reopened` or `--still-open`. Use a fresh filename for the export. After filling in **Done**, preview the changes with `complete` before saving a new full audit.
+
+```sh
+node dist/cli.js compare --earlier january.csv --current march.csv --reopened --area billing --format task-csv > billing-tasks.csv
+node dist/cli.js complete --current march.csv --from-csv billing-tasks.csv
+node dist/cli.js complete --current march.csv --from-csv billing-tasks.csv --out updated.csv
+```
+
+The importer checks each row against the current open tasks. It does not need the earlier CSV or recheck which tasks reopened. If you need both marks for reference, export a separate comparison with `--format csv`.
+
 ### Share changes for selected platforms
 
 If a teammate handles only Hosting, select **Compare earlier CSV** and leave just Hosting checked under **Include in this comparison**. The totals and all comparison copy buttons now cover only Hosting. The text says **Selected platforms only** when you leave anything out.
@@ -472,7 +490,7 @@ When no tasks match, the CLI prints just the column headings and the builder dis
 
 Start with **Download tasks (.csv)** or the output of `status --tasks --format csv`. Check that the file belongs to this client because it omits names.
 
-1. Add a sixth column named `Done` after `Warning`. Enter `x` or `X` for each completed task. Leave other cells in that column blank.
+1. Add a sixth column named `Done` after `Warning` if the sheet doesn’t already have one. Enter `x` or `X` for each completed task. Leave other cells in that column blank.
 2. Keep the five original columns unchanged, including `Status`. You can sort rows or remove tasks you want to leave alone. Save as comma-separated UTF-8 CSV, up to 128 KB.
 3. In **Open tasks only**, expand **Review open tasks** and **Import completed tasks from CSV**. Choose the file, review the new selection and choose **Mark selected as Reviewed**. Use **Undo task review** to reverse the batch.
 

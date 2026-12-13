@@ -520,6 +520,46 @@ function sortedHostingCsv(other, marks) {
   return [header, ...marked.reverse()].join('\n');
 }
 
+test('comparison task sheets carry current open tasks back into a full audit', t => {
+  const {earlier, current, compare} = comparisonFiles(t);
+  const before = sortedHostingCsv('ga4', ['Follow up', 'N/A', 'Pending', 'Reviewed', 'Reviewed', 'Pending']);
+  const after = sortedHostingCsv('gtm', ['Reviewed', 'Pending', 'Follow up', 'Reviewed', 'Reviewed', 'Pending']);
+  fs.writeFileSync(earlier, before);
+  fs.writeFileSync(current, after);
+  const sheet = (...args) => compare('--format', 'task-csv', ...args);
+  const header = '"Task","Platform","Area","Status","Warning","Done"\r\n';
+  const reopened = sheet('--reopened');
+  assert.equal(reopened.status, 0, reopened.stderr);
+  assert.ok(reopened.stdout.startsWith(header));
+  assert.equal(reopened.stdout.trimEnd().split('\r\n').length, 2);
+  assert.match(reopened.stdout, /"Record who controls billing.*,"Hosting","Billing","Pending","Unverified guidance",""\r\n$/);
+  assert.equal(sheet('--reopened', '--area', 'access').stdout, header);
+  assert.equal(sheet('--still-open', '--platforms', 'gtm,ga4').stdout, header);
+  const open = sheet('--still-open');
+  assert.equal(open.status, 0, open.stderr);
+  assert.equal(open.stdout.trimEnd().split('\r\n').length, 3);
+  assert.match(open.stdout, /"Hosting","Access","Follow up","Unverified guidance",""/);
+  assert.match(open.stdout, /"Hosting","Evidence","Pending","Unverified guidance",""/);
+  const file = path.join(path.dirname(current), 'tasks.csv');
+  const out = path.join(path.dirname(current), 'updated.csv');
+  fs.writeFileSync(file, open.stdout.replace(',""\r\n', ',"x"\r\n'));
+  const save = run('complete', '--current', current, '--from-csv', file, '--out', out);
+  assert.equal(save.status, 0, save.stderr);
+  const changes = run('compare', '--earlier', current, '--current', out, '--format', 'json');
+  assert.deepEqual(JSON.parse(changes.stdout).changes, [
+    {platform: 'Hosting', area: 'Access', from: 'Follow up', to: 'Reviewed', unverified: true}
+  ]);
+  for (const bad of [sheet(), sheet('--closed')]) {
+    assert.equal(bad.status, 2);
+    assert.equal(bad.stdout, '');
+    assert.match(bad.stderr, /--still-open or --reopened/);
+  }
+  fs.writeFileSync(earlier, before.replace('Google Analytics 4', 'Invalid'));
+  const invalid = sheet('--reopened', '--platforms', 'hosting');
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+});
+
 test('comparison CSV separates platform events, preserves both marks and validates excluded rows', t => {
   const {earlier, current, compare} = comparisonFiles(t);
   const before = sortedHostingCsv('ga4', ['Follow up', 'N/A', 'Pending', 'Reviewed', 'Reviewed', 'Pending']);
@@ -2225,6 +2265,51 @@ test('offline closed checks update counts and copied text after filtering, edits
   get('#clear-comparison').click();
   assert.ok(panel.hidden);
   assert.equal(list.value, '');
+});
+
+test('offline comparison task sheets match CLI filters, preview completion and track undo', async t => {
+  const {earlier, current, compare} = comparisonFiles(t);
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {window, get, compare: load, chooseFile, values} = await restoreFixture(t, platforms);
+  const before = sortedHostingCsv('ga4', ['Reviewed', 'N/A', 'Pending', 'Pending', 'Pending', 'Pending']);
+  fs.writeFileSync(earlier, before);
+  fs.writeFileSync(current, audit('csv', platforms));
+  await load(before);
+  const change = (selector, value) => {
+    get(selector).value = value;
+    get(selector).dispatchEvent(new window.Event('change', {bubbles: true}));
+  };
+  change('#comparison-area', 'Billing');
+  get('#comparison-platforms input[value=ga4]').click();
+  const sheet = async id => {
+    const result = compare('--' + id, '--area', 'billing', '--platforms', 'hosting', '--format', 'task-csv');
+    assert.equal(result.status, 0, result.stderr);
+    const csv = await downloadAudit(window, get, '#tasks-' + id, 'ownfirst-' + id + '-tasks-selected-billing.csv');
+    assert.equal(csv, result.stdout);
+    return csv;
+  };
+  const csv = await sheet('reopened');
+  assert.ok(get('#tasks-still-open').disabled);
+  change('#report-view', 'tasks');
+  await chooseFile(get('#task-file'), csv.replace(',""\r\n', ',x\r\n'));
+  assert.equal(get('#task-list input:checked').value, '7');
+  assert.ok(!warnsOnExit(window));
+  get('#review-tasks').click();
+  assert.equal(values()[7], 'Reviewed');
+  assert.ok(get('#tasks-reopened').disabled && !get('#tasks-reopened').onclick);
+  get('#undo-audit').click();
+  assert.equal(await sheet('reopened'), csv);
+  const next = before.replace('N/A', 'Follow up');
+  fs.writeFileSync(earlier, next);
+  await load(next);
+  change('#comparison-area', 'Billing');
+  get('#comparison-platforms input[value=ga4]').click();
+  await sheet('still-open');
+  get('#clear-comparison').click();
+  for (const id of ['reopened', 'still-open']) {
+    const button = get('#tasks-' + id);
+    assert.ok(button.hidden && button.disabled && !button.onclick);
+  }
 });
 
 test('offline comparison CSVs match CLI filters, track edits and clear stale downloads', async t => {

@@ -476,14 +476,20 @@
     const filters = {changes: undefined, 'still-open': 'stillOpen', reopened: 'reopened', closed: 'closed'};
     for (const [id, filter] of Object.entries(filters)) {
       const button = document.getElementById('download-' + id);
+      const sheet = document.getElementById('tasks-' + id);
       const count = result && (filter ? result[filter].length
         : result.added.length + result.removed.length + result.changes.length);
       button.hidden = button.disabled = !count;
       button.onclick = null;
+      if (sheet) {
+        sheet.hidden = sheet.disabled = !count;
+        sheet.onclick = null;
+      }
       if (!count) continue;
       const suffix = (result.selectedPlatformsOnly ? '-selected' : '') +
         (comparisonArea.value ? '-' + comparisonArea.value.toLowerCase() : '');
       button.onclick = () => download(comparisonCsv(result, filter), 'text/csv;charset=utf-8', `ownfirst-${id}${suffix}.csv`);
+      if (sheet) sheet.onclick = () => download(taskCsv(result.tasks[filter], true), 'text/csv;charset=utf-8', `ownfirst-${id}-tasks${suffix}.csv`);
     }
   }
 

@@ -14,7 +14,7 @@ ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json] [--fail-on-open]
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--since FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
-ownfirst compare --earlier FILE --current FILE [--format md|json] [--still-open | --reopened]
+ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--format md|json] [--still-open | --reopened]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
 ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--out FILE]
 ownfirst merge --sent FILE --current FILE --teammate FILE --platforms ga4,gtm [--out FILE]
@@ -44,7 +44,7 @@ async function main(args:string[]):Promise<number>{
    status: ['--current', '--platforms', '--area', '--format', '--fail-on-open'],
    recheck: ['--current', '--platforms', '--area', '--include-na', '--out'],
    questions: ['--current', '--since', '--platforms', '--area'],
-   compare: ['--earlier', '--current', '--format', '--still-open', '--reopened'],
+   compare: ['--earlier', '--current', '--platforms', '--format', '--still-open', '--reopened'],
    extract: ['--current', '--platforms', '--out'],
    merge: ['--base', '--sent', '--current', '--teammate', '--platforms', '--out'],
    validate: ['--check-links']
@@ -104,7 +104,7 @@ async function main(args:string[]):Promise<number>{
    if (flags['--still-open'] && flags['--reopened']) throw new Error('Choose either --still-open or --reopened');
    const filter = flags['--reopened'] ? 'reopened' : flags['--still-open'] ? 'stillOpen' : undefined;
    process.stdout.write(compareAudits(requireString('--earlier'), requireString('--current'),
-     ps.flatMap(platformAudit), format, filter));
+     ps.flatMap(platformAudit), format, filter, '--platforms' in flags ? selectPlatforms().map(p => p.name) : undefined));
    return 0;
  }
  if (command === 'extract') {

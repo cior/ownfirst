@@ -2,7 +2,7 @@ import type { AuditRow } from './core.js';
 import { platformLabel, readAuditFile } from './snapshot.js';
 
 // Both inputs contain complete platforms with checks in template order.
-export function compareAuditRows(earlier: AuditRow[], current: AuditRow[]) {
+export function compareAuditRows(earlier: AuditRow[], current: AuditRow[], platforms?: string[]) {
   function byPlatform(rows: AuditRow[]) {
     const groups = new Map<string, AuditRow[]>();
     for (const row of rows) {
@@ -14,6 +14,8 @@ export function compareAuditRows(earlier: AuditRow[], current: AuditRow[]) {
   }
   const before = byPlatform(earlier);
   const after = byPlatform(current);
+  const available = new Set([...after.keys(), ...before.keys()]);
+  const selectedPlatformsOnly = platforms && platforms.length < available.size ? true : undefined;
   const added = [];
   const removed = [];
   const changes = [];
@@ -21,11 +23,14 @@ export function compareAuditRows(earlier: AuditRow[], current: AuditRow[]) {
   const reopened = [];
   const isOpen = (mark: AuditRow['status']) => mark === 'Pending' || mark === 'Follow up';
   let comparedChecks = 0;
-  for (const [platform, rows] of before) {
-    if (!after.has(platform)) removed.push({platform, unverified: rows[0]!.unverified});
-  }
-  for (const [platform, rows] of after) {
+  for (const platform of platforms ?? available) {
     const previous = before.get(platform);
+    const rows = after.get(platform);
+    if (!rows) {
+      if (!previous) throw new Error(`Platform missing from both audits: ${platform}`);
+      removed.push({platform, unverified: previous[0]!.unverified});
+      continue;
+    }
     if (!previous) {
       added.push({platform, unverified: rows[0]!.unverified});
       continue;
@@ -41,7 +46,7 @@ export function compareAuditRows(earlier: AuditRow[], current: AuditRow[]) {
       }
     }
   }
-  return {comparedChecks, added, removed, changes, stillOpen, reopened};
+  return {comparedChecks, selectedPlatformsOnly, added, removed, changes, stillOpen, reopened};
 }
 
 export function openCheckLines(checks: ReturnType<typeof compareAuditRows>['stillOpen'], label: typeof platformLabel) {
@@ -51,21 +56,23 @@ export function openCheckLines(checks: ReturnType<typeof compareAuditRows>['stil
   });
 }
 
-export function compareAudits(earlier: string, current: string, template: AuditRow[], format: 'md' | 'json', filter?: 'stillOpen' | 'reopened'): string {
-  const {stillOpen, reopened, ...report} = compareAuditRows(readAuditFile(earlier, 'earlier', template), readAuditFile(current, 'current', template));
-  const {comparedChecks, added, removed, changes} = report;
+export function compareAudits(earlier: string, current: string, template: AuditRow[], format: 'md' | 'json', filter?: 'stillOpen' | 'reopened', platforms?: string[]): string {
+  const {stillOpen, reopened, ...report} = compareAuditRows(
+    readAuditFile(earlier, 'earlier', template), readAuditFile(current, 'current', template), platforms);
+  const {comparedChecks, selectedPlatformsOnly, added, removed, changes} = report;
+  const scope = selectedPlatformsOnly ? ['Selected platforms only.', ''] : [];
   if (filter) {
     const checks = filter === 'reopened' ? reopened : stillOpen;
-    if (format === 'json') return JSON.stringify({version: 1, comparedChecks, [filter]: checks}, null, 2) + '\n';
+    if (format === 'json') return JSON.stringify({version: 1, comparedChecks, selectedPlatformsOnly, [filter]: checks}, null, 2) + '\n';
     const title = filter === 'reopened' ? 'Reopened checks' : 'Open in both reviews';
     const description = filter === 'reopened' ? 'reopened' : 'were open in both reviews';
-    const lines = [`# ${title}`, '',
+    const lines = [`# ${title}`, '', ...scope,
       comparedChecks ? `${checks.length} of ${comparedChecks} shared checks ${description}.` : 'No platforms in common.'];
     if (checks.length) lines.push('', ...openCheckLines(checks, platformLabel));
     return lines.join('\n') + '\n';
   }
   if (format === 'json') return JSON.stringify({version: 1, ...report}, null, 2) + '\n';
-  const lines = ['# Audit changes', '',
+  const lines = ['# Audit changes', '', ...scope,
     comparedChecks ? `${changes.length} of ${comparedChecks} shared checks changed.` : 'No platforms in common.'];
   if (added.length) lines.push('', '## Added to the audit', '', ...added.map(item => `- ${platformLabel(item)}`));
   if (removed.length) lines.push('', '## Removed from the audit', '', ...removed.map(item => `- ${platformLabel(item)}`));

@@ -421,6 +421,57 @@ test('CLI comparison separates platform changes from shared checks and matches s
   assert.equal(fs.readFileSync(current, 'utf8'), after);
 });
 
+test('compare --platforms limits all three reports and allows platforms from either review', t => {
+  const {earlier, current, compare} = comparisonFiles(t);
+  const platforms = loadPlatforms();
+  const csv = ids => audit('csv', platforms.filter(p => ids.includes(p.id)));
+  const before = csv(['ga4', 'hosting', 'gtm']).split('\r\n')
+    .map(row => row.includes('"Ownership"') ? row.replace('Pending', 'Reviewed') : row).join('\r\n');
+  fs.writeFileSync(earlier, before);
+  fs.writeFileSync(current, csv(['ga4', 'hosting', 'meta']));
+  const selected = (...args) => compare('--platforms', 'hosting', ...args);
+  for (const args of [[], ['--reopened'], ['--still-open']]) {
+    const md = selected(...args);
+    assert.equal(md.status, 0, md.stderr);
+    assert.match(md.stdout, /Selected platforms only\.\n\n\d of 6 shared checks/);
+    const json = selected(...args, '--format', 'json');
+    const report = JSON.parse(json.stdout);
+    assert.equal(report.selectedPlatformsOnly, true);
+    assert.equal(report.comparedChecks, 6);
+    assert.doesNotMatch(md.stdout + json.stdout, /Google|Meta|sample-/);
+    if (args[0] === '--still-open') assert.equal(report.stillOpen.length, 5);
+    else assert.match(md.stdout, /Hosting \(Unverified guidance\) — Ownership: Reviewed → Pending/);
+  }
+  const partial = compare('--platforms', 'gtm,meta', '--format', 'json');
+  assert.deepEqual(JSON.parse(partial.stdout), {
+    version: 1, selectedPlatformsOnly: true, comparedChecks: 0, changes: [],
+    removed: [{platform: 'Google Tag Manager', unverified: false}],
+    added: [{platform: 'Meta Business Portfolio', unverified: true}]
+  });
+  const all = compare('--platforms', 'hosting,ga4,meta,gtm');
+  assert.doesNotMatch(all.stdout, /Selected platforms only/);
+  assert.match(all.stdout, /Hosting[\s\S]*Google Analytics 4/);
+});
+
+test('compare validates the full files and rejects invalid selections before printing anything', t => {
+  const {earlier, current, compare} = comparisonFiles(t);
+  const csv = audit('csv', loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
+  fs.writeFileSync(earlier, csv);
+  fs.writeFileSync(current, csv);
+  function reject(ids) {
+    const result = compare('--platforms', ids, '--format', 'json');
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /sample-|invalid-cell/);
+  }
+  for (const ids of ['hosting,gtm', 'unknown', 'hosting,hosting', 'hosting,']) reject(ids);
+  for (const file of [earlier, current]) {
+    fs.writeFileSync(file, csv.replace('Pending', 'invalid-cell'));
+    reject('hosting');
+    fs.writeFileSync(file, csv);
+  }
+});
+
 function sortedHostingCsv(other, marks) {
   const [header, ...rows] = audit('csv', loadPlatforms().filter(p => [other, 'hosting'].includes(p.id))).trimEnd().split('\r\n');
   let index = 0;
@@ -1774,6 +1825,50 @@ test('offline comparison separates platform changes from live edits to shared ch
   assert.match(get('#changes').value, /0 of 6 shared checks changed/);
   assert.doesNotMatch(get('#changes').value, /Changed checks|Ownership/);
   assert.equal(get('#copy-changes').hidden, false);
+});
+
+test('offline comparison limits all copies to selected platforms without changing the audit or draft', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'gtm', 'hosting', 'meta'].includes(p.id));
+  const {window, get, compare, values} = await restoreFixture(t, platforms);
+  get('#platforms input[value=gtm]').click();
+  get('#builder').requestSubmit();
+  const mark = get('#audit-platforms select');
+  mark.value = 'Follow up';
+  mark.dispatchEvent(new window.Event('change'));
+  const earlier = audit('csv', platforms.filter(p => p.id !== 'meta'))
+    .split('\r\n').map(row => row.includes('"Billing"') ? row.replace('Pending', 'Reviewed') : row).join('\r\n');
+  await compare(earlier);
+  const toggle = id => get('#comparison-platforms input[value=' + id + ']').click();
+  const original = values();
+  const draft = get('#follow-up-draft').value;
+  assert.match(draft, /Google Analytics 4/);
+  toggle('ga4');
+  toggle('meta');
+  assert.match(get('#changes').value, /Removed from the audit\n- Google Tag Manager/);
+  toggle('gtm');
+  assert.match(get('#comparison-summary').textContent, /1 of 6 shared checks changed · 5 open in both reviews · 1 reopened/);
+  let copied;
+  Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+  for (const id of ['changes', 'still-open', 'reopened']) {
+    copied = '';
+    get('#copy-' + id).click();
+    assert.match(copied, /Selected platforms only\.\n- Hosting \(Unverified guidance\)/);
+    assert.doesNotMatch(copied, /Google|Meta|review\.csv|Demo/);
+  }
+  get('#undo-audit').click();
+  assert.doesNotMatch(get('#changes').value, /Google/);
+  get('#redo-audit').click();
+  toggle('hosting');
+  assert.match(get('#comparison-summary').textContent, /Select a platform/);
+  assert.ok(get('#copy-changes').hidden && get('#still-open').hidden && get('#reopened').hidden);
+  for (const id of ['changes', 'still-open-list', 'reopened-list']) assert.equal(get('#' + id).value, '');
+  assert.deepEqual(values(), original);
+  assert.equal(get('#follow-up-draft').value, draft);
+  await compare(earlier);
+  assert.match(get('#comparison-summary').textContent, /3 of 12 shared checks changed/);
+  assert.match(get('#changes').value, /Meta[\s\S]*Google Tag Manager/);
+  get('#clear-comparison').click();
+  assert.equal(get('#comparison-platforms').childElementCount, 0);
 });
 
 test('disjoint audits can be compared but cannot replace or merge marks', async t => {

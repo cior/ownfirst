@@ -9,7 +9,7 @@
 #unsaved-audit summary{font-weight:650;cursor:pointer}
 #unsaved-list{margin:8px 0 0;padding-left:18px}
 #report,#comparison,#follow-up,#merge-preview,#assignment,#recheck{margin-bottom:12px;background:#f4f7f0;border-radius:8px;padding:12px}
-#assignment fieldset,#question-selection,#recheck-selection,#report-selection{margin:12px 0}
+#assignment fieldset,#question-selection,#recheck-selection,#report-selection,#comparison-selection{margin:12px 0}
 #question-status:empty,#report-status:empty{display:none}
 #return-help{margin-bottom:0}
 #merge-source{margin:0;overflow-wrap:anywhere}

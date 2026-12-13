@@ -222,6 +222,19 @@ For example, if you changed Analytics ownership from **Follow up** to **Reviewed
 
 Use **Clear comparison** to remove the earlier marks from the preview. Restoring a CSV, starting a new guide or reloading the page also clears the comparison.
 
+### Share changes for selected platforms
+
+If a teammate handles only Hosting, select **Compare earlier CSV** and leave just Hosting checked under **Include in this comparison**. The totals and all three copy buttons now cover only Hosting. The text says **Selected platforms only** when you leave anything out.
+
+You can select platforms from either review. A platform present in only one file appears as an addition or removal and contributes no shared checks. Clear every box to hide the lists. Loading another earlier CSV selects all platforms again. Your audit marks, status report and client questions keep their own settings.
+
+```sh
+node dist/cli.js compare --earlier january.csv --current march.csv --platforms hosting
+node dist/cli.js compare --earlier january.csv --current march.csv --platforms hosting,ga4 --reopened --format json
+```
+
+Use `--platforms` with the full comparison, `--reopened` or `--still-open`. Each ID must appear in at least one file. The CLI validates both complete files before comparing the selected platforms in the order requested. JSON includes `"selectedPlatformsOnly": true` when you omit a platform.
+
 ### Find checks open in both reviews
 
 If billing was **Follow up** last month and is still **Follow up** today, it won’t appear in the change list. Choose **Compare earlier CSV** and expand **Open in both reviews** to see it. Use **Copy open checks** to take that list into a meeting. The list updates as you edit marks and disappears when there are no matches.

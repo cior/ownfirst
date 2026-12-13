@@ -12,6 +12,7 @@
   const questionArea = document.getElementById('question-area');
   const copyQuestions = document.getElementById('copy-follow-up');
   const changes = document.getElementById('changes');
+  const comparisonPlatforms = document.getElementById('comparison-platforms');
   const copyChanges = document.getElementById('copy-changes');
   const restoreStatus = document.getElementById('restore-status');
   const mergePreview = document.getElementById('merge-preview');
@@ -234,36 +235,59 @@
     const title = panel.querySelector('summary').textContent;
     const list = document.getElementById(id + '-list');
     document.getElementById('copy-' + id).addEventListener('click', () => copy(list));
-    return function update(checks = []) {
+    return function update(checks = [], scope = []) {
       panel.hidden = !checks.length;
       if (!checks.length) panel.open = false;
       list.value = checks.length
-        ? [title + ' (earlier CSV → current review)', ...openCheckLines(checks, comparisonLabel)].join('\n')
+        ? [title + ' (earlier CSV → current review)', ...scope, ...openCheckLines(checks, comparisonLabel)].join('\n')
         : '';
     };
   }
   const updateStillOpen = comparisonList('still-open');
   const updateReopened = comparisonList('reopened');
 
+  function startComparison(name, rows) {
+    const ids = new Set([...auditRows, ...rows].map(row => row.platformId));
+    const platforms = DATA.platforms.filter(platform => ids.has(platform.id));
+    earlierAudit = {name, rows};
+    document.getElementById('comparison-selection').hidden = platforms.length < 2;
+    comparisonPlatforms.replaceChildren(...platforms.map(platform => {
+      const option = platformOption(platform, 'comparison');
+      option.querySelector('input').checked = true;
+      return option;
+    }));
+    updateComparison();
+  }
+  comparisonPlatforms.addEventListener('change', () => {
+    actionStatus.textContent = '';
+    updateComparison();
+  });
+
   function updateComparison() {
     updateFollowUp();
     document.getElementById('comparison').hidden = !earlierAudit;
     const summary = document.getElementById('comparison-summary');
-    if (!earlierAudit) {
-      summary.textContent = changes.value = '';
+    if (!earlierAudit) comparisonPlatforms.replaceChildren();
+    const ids = selectedIds(comparisonPlatforms);
+    if (!earlierAudit || !ids.size) {
+      summary.textContent = earlierAudit ? 'Select a platform to compare.' : '';
+      changes.value = '';
       changes.hidden = copyChanges.hidden = true;
       updateStillOpen();
       updateReopened();
       return;
     }
-    const {comparedChecks, added, removed, changes: edits, stillOpen, reopened} = compareAuditRows(earlierAudit.rows, auditRows);
+    const names = DATA.platforms.filter(p => ids.has(p.id)).map(p => p.name);
+    const {comparedChecks, selectedPlatformsOnly, added, removed, changes: edits, stillOpen, reopened} =
+      compareAuditRows(earlierAudit.rows, auditRows, names);
+    const scope = selectedPlatformsOnly ? ['Selected platforms only.'] : [];
     const count = comparedChecks
       ? `${edits.length} of ${comparedChecks} shared checks changed`
       : 'No platforms in common';
-    summary.textContent = `Compared with ${earlierAudit.name} · ${count}`;
+    summary.textContent = [`Compared with ${earlierAudit.name}`, ...scope, count].join(' · ');
     if (comparedChecks) summary.textContent += ` · ${stillOpen.length} open in both reviews · ${reopened.length} reopened`;
-    updateStillOpen(stillOpen);
-    updateReopened(reopened);
+    updateStillOpen(stillOpen, scope);
+    updateReopened(reopened, scope);
     const lines = [];
     if (added.length || removed.length) {
       lines.push(count);
@@ -274,12 +298,16 @@
     for (const edit of edits) {
       lines.push(`- ${comparisonLabel(edit)} — ${edit.area}: ${edit.from} → ${edit.to}`);
     }
-    changes.value = lines.length ? ['Audit changes (earlier CSV → current review)', ...lines].join('\n') : '';
+    changes.value = lines.length ? ['Audit changes (earlier CSV → current review)', ...scope, ...lines].join('\n') : '';
     changes.hidden = copyChanges.hidden = !lines.length;
   }
 
+  function selectedIds(container) {
+    return new Set(Array.from(container.querySelectorAll('input:checked'), box => box.value));
+  }
+
   function selectedRows(container) {
-    const ids = new Set(Array.from(container.querySelectorAll('input:checked'), box => box.value));
+    const ids = selectedIds(container);
     return auditRows.filter(row => ids.has(row.platformId));
   }
 
@@ -576,8 +604,7 @@
         return;
       }
       if (mode === 'compare') {
-        earlierAudit = {name: file.name, rows};
-        updateComparison();
+        startComparison(file.name, rows);
         return;
       }
       const marks = rows.map(row => row.status);

@@ -134,6 +134,11 @@ export function buildUi(platforms: Platform[]): string {
 <button type="button" class="text-button" id="copy-follow-up">Copy questions</button>
 </details>
 <div id="comparison" hidden>
+<fieldset id="comparison-selection">
+<legend>Include in this comparison</legend>
+<div id="comparison-platforms" class="platforms"></div>
+<p class="audit-note">Choose which platforms to include in all three comparison lists. Your checklist and client questions stay unchanged.</p>
+</fieldset>
 <p class="audit-note" id="comparison-summary" role="status"></p>
 <textarea id="changes" readonly aria-label="Platform and check changes since the earlier CSV"></textarea>
 <div class="actions">

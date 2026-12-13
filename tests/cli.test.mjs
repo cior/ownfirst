@@ -189,6 +189,62 @@ test('extract and scoped merge reject incomplete or unexpected input without wri
   rejects(save('hosting'));
 });
 
+test('merge --sent compares two assignment files and preserves the rest of the current audit', t => {
+  const {base: sent, current, teammate, output, marked} = mergeFiles(t);
+  const hosting = audit('csv', loadPlatforms().filter(p => p.id === 'hosting'));
+  const original = hosting.replace('Pending', 'Reviewed');
+  const [header, ...rows] = original.trimEnd().split('\r\n');
+  fs.writeFileSync(sent, [header, ...rows.reverse()].join('\n'));
+  fs.writeFileSync(teammate, hosting.replace(/("Billing".*?)"Pending"/, '$1"Follow up"'));
+  const mine = mark => marked('N/A', 'Reviewed', 'Pending', 'Pending', 'Pending', 'Pending', mark, 'Pending', 'Reviewed');
+  const merge = (...args) => run('merge', '--sent', sent, '--current', current, '--teammate', teammate,
+    '--platforms', 'hosting', ...args);
+  fs.writeFileSync(current, mine('N/A'));
+  const conflict = merge('--out', output);
+  assert.equal(conflict.status, 1, conflict.stderr);
+  assert.match(conflict.stdout, /Ownership: base Reviewed, current N\/A, teammate Pending/);
+  assert.equal(fs.existsSync(output), false);
+  fs.writeFileSync(current, mine('Reviewed'));
+  const preview = merge();
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Changes to your copy: 2/);
+  assert.match(preview.stdout, /Hosting \(Unverified guidance\) — Ownership: Reviewed → Pending/);
+  assert.doesNotMatch(preview.stdout, /Analytics|sample-/);
+  assert.equal(fs.existsSync(output), false);
+  const saved = merge('--out', output);
+  assert.equal(saved.status, 0, saved.stderr);
+  assert.equal(fs.readFileSync(output, 'utf8'), mine('Pending').replace(/("Hosting","Billing".*?)"Pending"/, '$1"Follow up"'));
+  assert.equal(fs.readFileSync(current, 'utf8'), mine('Reviewed'));
+});
+
+test('merge --sent requires an explicit, exact assignment and validates unassigned rows too', t => {
+  const {base: sent, current, teammate, output, marked} = mergeFiles(t);
+  const hosting = audit('csv', loadPlatforms().filter(p => p.id === 'hosting'));
+  const save = (...args) => {
+    const result = run('merge', '--sent', sent, '--current', current, '--teammate', teammate, '--out', output, ...args);
+    assert.equal(result.status, 2, result.stdout);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /sample-|DemoCell/);
+    assert.equal(fs.existsSync(output), false);
+  };
+  fs.writeFileSync(current, marked());
+  fs.writeFileSync(teammate, hosting);
+  fs.writeFileSync(sent, hosting);
+  save();
+  save('--platforms', 'hosting', '--base', current);
+  save('--platforms', 'hosting,ga4');
+  for (const invalid of [marked(), hosting.replace('Unverified guidance', ''), hosting.trimEnd().split('\r\n').slice(0, -1).join('\n')]) {
+    fs.writeFileSync(sent, invalid);
+    save('--platforms', 'hosting');
+  }
+  fs.writeFileSync(sent, hosting);
+  fs.writeFileSync(current, marked('DemoCell'));
+  save('--platforms', 'hosting');
+  fs.writeFileSync(current, marked());
+  fs.writeFileSync(teammate, marked());
+  save('--platforms', 'hosting');
+});
+
 test('merge previews only incoming changes and writes a restorable CSV in template order', t => {
   const {base, current, teammate, output, merge, marked} = mergeFiles(t);
   const original = marked('Reviewed', 'Follow up', 'Pending', 'N/A', 'Reviewed', 'Pending', 'Reviewed');
@@ -586,7 +642,8 @@ async function restoreFixture(t, platforms) {
   const merge = text => chooseFile(get('#merge-file'), text);
   const base = text => chooseFile(get('#base-file'), text, 'original.csv');
   const returned = text => chooseFile(get('#assignment-file'), text);
-  return {window, get, restore, compare, merge, base, returned, values};
+  const sent = text => chooseFile(get('#sent-file'), text, 'sent.csv');
+  return {window, get, restore, compare, merge, base, returned, sent, values};
 }
 
 test('resume detects platforms from a sorted CSV and rebuilds the guide, marks and questions', async t => {
@@ -712,6 +769,61 @@ test('offline assignment sends only selected platforms and merges sorted returns
   assert.equal(await downloadAudit(window, get), audit('csv', platforms)
     .replace(/("Google Tag Manager".*?)"Pending"/, '$1"Reviewed"')
     .replace(/("Hosting".*?)"Pending"/, '$1"Reviewed"'));
+});
+
+test('offline sent assignment maps nonadjacent platforms, resolves conflicts and undoes as one edit', async t => {
+  const platforms = ['ga4', 'gtm', 'hosting'].map(id => loadPlatforms().find(p => p.id === id));
+  const {window, get, returned, sent, restore, values} = await restoreFixture(t, platforms);
+  window.confirm = () => true;
+  const full = audit('csv', platforms);
+  await restore(full.replace('Pending', 'Reviewed').replace(/("Hosting".*?)"Pending"/, '$1"Follow up"'));
+  get('input[name=assigned][value=ga4]').click();
+  get('input[name=assigned][value=hosting]').click();
+  const original = await downloadAudit(window, get, '#download-assignment');
+  const [header, ...rows] = original.trimEnd().split('\r\n');
+  await restore(full.replace('Pending', 'Reviewed').replace(/("Google Tag Manager".*?)"Pending"/, '$1"N/A"'));
+  const before = values();
+  await returned(original.replace('Reviewed', 'Pending').replace('Follow up', 'Reviewed'));
+  assert.equal(get('#sent-audit').hidden, false);
+  let opened = false;
+  get('#sent-file').click = () => { opened = true; };
+  get('#sent-audit').click();
+  assert.ok(opened);
+  await sent([header, ...rows.reverse()].join('\n'));
+  assert.match(get('#merge-source').textContent, /sent\.csv.*Assigned platforms only: Google Analytics 4, Hosting/);
+  assert.match(get('#merge-choices').textContent, /Hosting .*Original: Follow up .*Yours: Pending .*Teammate: Reviewed/);
+  assert.ok(get('#apply-merge').disabled && get('#sent-audit').hidden);
+  assert.deepEqual(values(), before);
+  const choice = get('#merge-choices select');
+  choice.value = 'Reviewed';
+  choice.dispatchEvent(new window.Event('change'));
+  get('#apply-merge').click();
+  assert.deepEqual(values(), before.with(0, 'Pending').with(12, 'Reviewed'));
+  get('#undo-audit').click();
+  assert.deepEqual(values(), before);
+});
+
+test('sent originals are restricted to the active assignment and stale reads cannot apply', async t => {
+  const platforms = loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id));
+  const {get, returned, sent, merge, values} = await restoreFixture(t, platforms);
+  const full = audit('csv', platforms);
+  const subset = audit('csv', platforms.filter(p => p.id === 'hosting'));
+  await merge(full);
+  assert.ok(get('#sent-audit').hidden);
+  const hosting = get('input[name=assigned][value=hosting]');
+  hosting.click();
+  for (const invalid of [full, subset.replace('Unverified guidance', ''), audit('csv', platforms.filter(p => p.id === 'ga4'))]) {
+    await returned(subset);
+    await sent(invalid);
+    assert.match(get('#restore-status').textContent, /exactly the assigned platforms/);
+    assert.ok(get('#merge-preview').hidden && get('#apply-merge').disabled);
+  }
+  await returned(subset.replace('Pending', 'Reviewed'));
+  const reading = sent(subset);
+  hosting.click();
+  await reading;
+  assert.ok(get('#merge-preview').hidden && get('#apply-merge').disabled);
+  assert.deepEqual(values(), Array(12).fill('Pending'));
 });
 
 test('assignment rejects mismatches and stale reads without weakening full audit imports', async t => {

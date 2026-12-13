@@ -17,6 +17,7 @@
   const mergePreview = document.getElementById('merge-preview');
   const fillPending = document.getElementById('fill-pending');
   const loadBase = document.getElementById('base-audit');
+  const loadSent = document.getElementById('sent-audit');
   const applyMerge = document.getElementById('apply-merge');
   const mergeChoices = document.getElementById('merge-choices');
   const auditArea = document.getElementById('audit-area');
@@ -384,6 +385,8 @@
     mergeChoices.replaceChildren();
     const base = teammateAudit?.base;
     fillPending.hidden = loadBase.hidden = !!base;
+    loadBase.textContent = teammateAudit?.assignment ? 'Load full original' : 'Load shared original';
+    loadSent.hidden = !!base || !teammateAudit?.assignment;
     applyMerge.hidden = !base;
     applyMerge.disabled = fillPending.disabled = true;
     if (!teammateAudit) {
@@ -521,8 +524,8 @@
     if (!currentSetup) readAudit(resumeFile, 'resume');
   });
 
-  for (const [mode, inputId] of [['restore', 'audit-file'], ['compare', 'compare-file'], ['merge', 'merge-file'], ['assignment', 'assignment-file'], ['base', 'base-file']]) {
-    const input = document.getElementById(inputId);
+  for (const mode of ['restore', 'compare', 'merge', 'assignment', 'base', 'sent']) {
+    const input = document.getElementById(mode === 'restore' ? 'audit-file' : `${mode}-file`);
     document.getElementById(`${mode}-audit`).addEventListener('click', () => input.click());
     input.addEventListener('change', () => readAudit(input, mode));
   }
@@ -531,8 +534,10 @@
     const file = input.files[0];
     if (!file) return;
     input.value = '';
-    const teammate = mode === 'base' ? teammateAudit : undefined;
-    if (mode === 'base' && !teammate) return;
+    const loadingOriginal = mode === 'base' || mode === 'sent';
+    const teammate = loadingOriginal ? teammateAudit : undefined;
+    if (loadingOriginal && (!teammate || teammate.base)) return;
+    if (mode === 'sent' && !teammate.assignment) return;
     invalidateRead();
     const status = mode === 'resume' ? formStatus : restoreStatus;
     status.textContent = '';
@@ -555,12 +560,13 @@
       if (started !== revision) return;
       const inferPlatforms = mode === 'compare' || mode === 'resume';
       const expected = inferPlatforms ? DATA.platforms.flatMap(checksForPlatform)
+        : mode === 'sent' ? [...teammate.marks.keys()]
         : mode === 'assignment' ? assignedRows() : auditRows;
       let rows;
       try {
         rows = readAuditCsv(reader.result, expected, inferPlatforms);
       } catch {
-        if (mode === 'assignment') {
+        if (mode === 'assignment' || mode === 'sent') {
           status.textContent = 'No marks changed. Use a complete CSV for exactly the assigned platforms. Only status values may change.';
           return;
         }
@@ -576,7 +582,7 @@
       }
       const marks = rows.map(row => row.status);
       if (mode === 'resume') return resumeAudit(rows);
-      if (mode === 'merge' || mode === 'assignment' || mode === 'base') {
+      if (mode === 'merge' || mode === 'assignment' || loadingOriginal) {
         // The parser returns marks in template order. Keep each tied to its full checklist row.
         const snapshot = {name: file.name, marks: new Map(expected.map((row, index) => [row, marks[index]]))};
         teammateAudit = teammate ? {...teammate, base: snapshot} : {

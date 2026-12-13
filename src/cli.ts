@@ -17,6 +17,7 @@ ownfirst questions --current FILE [--since FILE] [--platforms ga4,gtm] [--area $
 ownfirst compare --earlier FILE --current FILE [--format md|json] [--still-open | --reopened]
 ownfirst extract --current FILE --platforms ga4,gtm --out FILE
 ownfirst merge --base FILE --current FILE --teammate FILE [--platforms ga4,gtm] [--out FILE]
+ownfirst merge --sent FILE --current FILE --teammate FILE --platforms ga4,gtm [--out FILE]
 ownfirst validate [--check-links]
 
 Offline by default. Guidance is a starting point; confirm platform permissions for the actual work.`;
@@ -45,7 +46,7 @@ async function main(args:string[]):Promise<number>{
    questions: ['--current', '--since', '--platforms', '--area'],
    compare: ['--earlier', '--current', '--format', '--still-open', '--reopened'],
    extract: ['--current', '--platforms', '--out'],
-   merge: ['--base', '--current', '--teammate', '--platforms', '--out'],
+   merge: ['--base', '--sent', '--current', '--teammate', '--platforms', '--out'],
    validate: ['--check-links']
  };
  if (!Object.hasOwn(allowed, command)) throw new Error(`Unknown command: ${command}`);
@@ -115,9 +116,12 @@ async function main(args:string[]):Promise<number>{
    return 0;
  }
  if (command === 'merge') {
-   const report = mergeAudits(requireString('--base'), requireString('--current'),
-     requireString('--teammate'), ps.flatMap(platformAudit),
-     '--platforms' in flags ? selectPlatforms().map(p => p.name) : undefined);
+   if ('--sent' in flags && '--base' in flags) throw new Error('Choose either --base or --sent');
+   const names = () => selectPlatforms().map(p => p.name);
+   const source = '--sent' in flags
+     ? {sent: requireString('--sent'), platforms: names()}
+     : {full: requireString('--base'), platforms: '--platforms' in flags ? names() : undefined};
+   const report = mergeAudits(source, requireString('--current'), requireString('--teammate'), ps.flatMap(platformAudit));
    const output = '--out' in flags ? requireString('--out') : undefined;
    if (report.conflicts.length) {
      console.log(['Conflicting edits. No CSV written.', ...report.conflicts].join('\n'));

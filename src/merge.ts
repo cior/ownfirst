@@ -8,13 +8,20 @@ export function mergeDecision(original: Mark, current: Mark, incoming: Mark) {
   return current === original ? 'take' : 'conflict';
 }
 
-export function mergeAudits(baseFile: string, currentFile: string, teammateFile: string, template: AuditRow[], platforms?: string[]) {
-  const base = readAuditFile(baseFile, 'base', template);
-  const current = readAuditFile(currentFile, 'current', base, false);
-  // Select the same ordered rows in both full audits. Edits to mine update current in place.
-  const originalRows = platforms ? selectAuditRows(base, platforms) : base;
-  const mine = platforms ? selectAuditRows(current, platforms) : current;
-  const teammate = readAuditFile(teammateFile, 'teammate', originalRows, false);
+type Original = {full: string, platforms?: string[]} | {sent: string, platforms: string[]};
+
+export function mergeAudits(source: Original, currentFile: string, teammateFile: string, template: AuditRow[]) {
+  const current = readAuditFile(currentFile, 'current', template);
+  // Keep references into the full audit so unassigned checks survive the export.
+  const mine = source.platforms ? selectAuditRows(current, source.platforms) : current;
+  let originalRows: AuditRow[];
+  if ('sent' in source) {
+    originalRows = readAuditFile(source.sent, 'sent assignment', mine, false);
+  } else {
+    const base = readAuditFile(source.full, 'base', current, false);
+    originalRows = source.platforms ? selectAuditRows(base, source.platforms) : base;
+  }
+  const teammate = readAuditFile(teammateFile, 'teammate', mine, false);
   const conflicts: string[] = [];
   const changes: string[] = [];
   for (const [index, row] of mine.entries()) {

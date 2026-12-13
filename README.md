@@ -132,11 +132,13 @@ Suppose your audit covers Analytics, Tag Manager and Hosting, but a teammate onl
 
 #### In the offline builder
 
-1. Choose **Download audit CSV** to keep a full original before either of you makes edits.
-2. Open **Assign selected platforms** and check Analytics and Hosting. Choose **Download assignment CSV**. Review the file before sharing it. It contains all 12 checks for those platforms, including current marks and warnings, even with a filter active. It omits both names and all Tag Manager rows.
+1. Choose **Download audit CSV** to keep a full copy for your own records.
+2. Open **Assign selected platforms** and check Analytics and Hosting. Choose **Download assignment CSV**. Review the file before sharing it and keep an unchanged copy. It contains all 12 checks for those platforms, including current marks and warnings, even with a filter active. It omits both names and all Tag Manager rows.
 3. Your teammate can use **Resume from audit CSV**, edit their marks and send back their download from **Download audit CSV**.
 4. In your full audit, select the same two platforms under **Assign selected platforms** and choose **Preview returned CSV**. The file must cover exactly those platforms. Check the client and platform list before applying changes.
-5. Use **Fill pending checks** for unanswered items, or **Load shared original** with the full file from step 1 to review both sets of edits. Resolve disagreements and choose **Apply merged marks**. Your Tag Manager marks stay intact.
+5. Choose **Load sent assignment** and open the unchanged assignment from step 2. If you kept the full audit from the same point in time, you can use **Load full original** instead. Resolve disagreements and choose **Apply merged marks**. Your Tag Manager marks stay intact.
+
+For example, if you added Tag Manager after sending the assignment, use **Load sent assignment**. The builder compares just Analytics and Hosting. Use **Fill pending checks** if you only want to fill unanswered items without comparing edits.
 
 Download the full audit again to save the result. Changing the assignment closes the preview. The selection lasts only in the open page and resets when you change the guide’s names or platforms. The assignment panel appears for audits with two or more platforms.
 
@@ -157,7 +159,15 @@ node dist/cli.js merge --base base.csv --current mine.csv --teammate theirs.csv 
 node dist/cli.js merge --base base.csv --current mine.csv --teammate theirs.csv --platforms ga4,gtm --out combined.csv
 ```
 
-The returned file must include exactly the assigned platforms. The original and your copy must still cover the same full set. Edits to other platforms in your copy carry over unchanged. Conflicts block the save as usual. Omitting `--platforms` still requires all three files to cover the same platforms.
+If your full platform list changed or you only kept the assignment, use the unchanged file you sent as the starting point.
+
+```sh
+node dist/cli.js merge --sent assigned.csv --current mine.csv --teammate theirs.csv --platforms ga4,gtm --out combined.csv
+```
+
+With `--sent`, both the sent and returned CSVs must cover exactly the platforms named in `--platforms`. Check that `--current` contains every platform you want to keep. The output preserves its other platforms unchanged. Conflicts block the save as usual. Omit `--out` to preview.
+
+With `--base`, the full original and your current copy must cover the same platforms. Omitting `--platforms` requires all three files to cover the same platforms.
 
 ## Ask the client about open questions
 

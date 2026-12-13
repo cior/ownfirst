@@ -48,7 +48,7 @@ export function buildUi(platforms: Platform[]): string {
 <p class="audit-note" id="merge-help">Preview a teammate’s CSV for the same platforms. Fill pending checks, or load the original CSV you both started from to review edits together.</p>
 <details id="assignment" hidden>
 <summary>Assign selected platforms</summary>
-<p class="audit-note" id="assignment-help">Save a full audit CSV as your original first. Choose what to share. Each selected platform includes all six checks, current marks and warnings. Both names stay out of the file.</p>
+<p class="audit-note" id="assignment-help">Keep an unchanged copy of the assignment you send. Each selected platform includes all six checks, current marks and warnings. Both names stay out of the file.</p>
 <fieldset aria-describedby="assignment-help">
 <legend>Platforms for your teammate</legend>
 <div id="assignment-platforms" class="platforms"></div>
@@ -59,7 +59,7 @@ export function buildUi(platforms: Platform[]): string {
 <button type="button" class="secondary" id="assignment-audit" aria-describedby="return-help" disabled>Preview returned CSV</button>
 <input type="file" id="assignment-file" accept=".csv,text/csv" aria-label="Returned assignment CSV" hidden>
 </div>
-<p class="audit-note" id="return-help">For a returned file, select exactly the platforms you assigned. To compare both sets of edits, load the full original after previewing.</p>
+<p class="audit-note" id="return-help">Select exactly the platforms you assigned and preview the returned file. To compare edits, load the assignment you sent or the full audit from the time you sent it.</p>
 </details>
 <p id="restore-status" role="status"></p>
 <div id="merge-preview" hidden>
@@ -71,6 +71,8 @@ export function buildUi(platforms: Platform[]): string {
 <button type="button" class="secondary" id="fill-pending" aria-describedby="merge-source merge-summary" disabled>Fill pending checks</button>
 <button type="button" class="secondary" id="base-audit" aria-describedby="merge-help">Load shared original</button>
 <input type="file" id="base-file" accept=".csv,text/csv" aria-label="Original shared audit CSV" hidden>
+<button type="button" class="secondary" id="sent-audit" aria-describedby="return-help" hidden>Load sent assignment</button>
+<input type="file" id="sent-file" accept=".csv,text/csv" aria-label="Original sent assignment CSV" hidden>
 <button type="button" class="secondary" id="apply-merge" aria-describedby="merge-source merge-summary" hidden disabled>Apply merged marks</button>
 <button type="button" class="text-button" id="close-merge">Close preview</button>
 </div>

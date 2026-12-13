@@ -33,6 +33,7 @@
   const historyStatus = document.getElementById('history-status');
   const reportPlatforms = document.getElementById('report-platforms');
   const reportArea = document.getElementById('report-area');
+  const reportView = document.getElementById('report-view');
   const copyReport = document.getElementById('copy-report');
   const downloadReport = document.getElementById('download-report');
   const reportText = document.getElementById('report-text');
@@ -152,12 +153,15 @@
 
   function updateReport() {
     const rows = selectedRows(reportPlatforms);
-    reportText.hidden = copyReport.disabled = downloadReport.disabled = !rows.length;
-    document.getElementById('report-status').textContent = rows.length ? '' : 'Select a platform to share a report.';
-    reportText.value = rows.length ? statusReport(rows, 'md', reportArea.value, rows.length < auditRows.length).text : '';
+    const report = statusReport(rows, 'md', reportArea.value, rows.length < auditRows.length, reportView.value);
+    const message = !rows.length ? 'Select a platform to share a report.'
+      : reportView.value === 'tasks' && !report.open ? 'No open checks in this selection.' : '';
+    reportText.hidden = copyReport.disabled = downloadReport.disabled = Boolean(message);
+    document.getElementById('report-status').textContent = message;
+    reportText.value = message ? '' : report.text;
   }
 
-  for (const picker of [reportPlatforms, reportArea]) {
+  for (const picker of [reportPlatforms, reportArea, reportView]) {
     picker.addEventListener('change', () => {
       actionStatus.textContent = '';
       updateReport();
@@ -708,6 +712,7 @@
     document.getElementById('report').open = false;
     reportPlatforms.replaceChildren();
     reportArea.value = '';
+    reportView.value = 'summary';
     followUp.open = false;
     questionPlatforms.replaceChildren();
     questionArea.value = '';
@@ -870,7 +875,8 @@
   downloadReport.addEventListener('click', () => {
     const partial = reportPlatforms.querySelector('input:not(:checked)');
     const suffix = (partial ? '-selected' : '') + (reportArea.value ? '-' + reportArea.value.toLowerCase() : '');
-    download(reportText.value, 'text/markdown;charset=utf-8', `ownfirst-status${suffix}.md`);
+    const name = reportView.value === 'tasks' ? 'ownfirst-tasks' : 'ownfirst-status';
+    download(reportText.value, 'text/markdown;charset=utf-8', `${name}${suffix}.md`);
   });
   copyQuestions.addEventListener('click', () => copy(followUpDraft));
   copyChanges.addEventListener('click', () => copy(changes));

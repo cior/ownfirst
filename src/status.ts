@@ -11,8 +11,27 @@ interface PlatformStatus {
 }
 
 // Callers select whole platforms before we narrow the report to an area.
-export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilter = '', partial = false) {
+export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilter = '', partial = false, view: 'summary' | 'tasks' = 'summary') {
   const rows = areaFilter ? audit.filter(row => row.area === areaFilter) : audit;
+  const scope = {version: 1, area: areaFilter || undefined, selectedPlatformsOnly: partial || undefined};
+  const heading = view === 'tasks' ? '# Open audit tasks' : '# Audit status';
+  const lines = [
+    areaFilter ? `${heading} — ${markdownEscape(areaFilter)}` : heading, '',
+    ...(partial ? ['Selected platforms only.', ''] : [])
+  ];
+  if (view === 'tasks') {
+    const tasks = rows.filter(row => row.status === 'Follow up' || row.status === 'Pending');
+    const open = tasks.length;
+    if (format === 'json') {
+      return {open, text: JSON.stringify({...scope, open, tasks}, null, 2) + '\n'};
+    }
+    if (!open) lines.push('No open checks in this selection.');
+    for (const task of tasks) {
+      lines.push(`- [ ] **${platformLabel(task)} — ${markdownEscape(task.area)}** (${task.status}) ${markdownEscape(task.check)}`);
+    }
+    return {open, text: lines.join('\n') + '\n'};
+  }
+
   const groups = new Map<string, PlatformStatus>();
   const totals = {followUp: 0, pending: 0, reviewed: 0, notApplicable: 0};
   for (const {platform, unverified, area, status} of rows) {
@@ -32,16 +51,14 @@ export function statusReport(audit: AuditRow[], format: 'md' | 'json', areaFilte
   const platforms = [...groups.values()];
   const open = totals.pending + totals.followUp;
   if (format === 'json') {
-    const report = {version: 1, area: areaFilter || undefined, selectedPlatformsOnly: partial || undefined, open, totals, platforms};
+    const report = {...scope, open, totals, platforms};
     return {open, text: JSON.stringify(report, null, 2) + '\n'};
   }
-  const lines = [
-    areaFilter ? `# Audit status — ${markdownEscape(areaFilter)}` : '# Audit status', '',
-    ...(partial ? ['Selected platforms only.', ''] : []),
+  lines.push(
     `${open} of ${rows.length} ${rows.length === 1 ? 'check' : 'checks'} open.`, '',
     `Follow up: ${totals.followUp} · Pending: ${totals.pending} · Reviewed: ${totals.reviewed} · N/A: ${totals.notApplicable}`, '',
     'These marks describe this review. They cannot verify live account access.'
-  ];
+  );
   if (areaFilter) {
     lines.push('', ...rows.map(row => `- ${platformLabel(row)} — ${row.status}`));
   } else {

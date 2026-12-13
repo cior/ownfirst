@@ -96,6 +96,13 @@ export function buildUi(platforms: Platform[]): string {
 <label for="report-area">Report on</label>
 <select id="report-area" aria-controls="report-text"><option value="">All areas</option></select>
 </div>
+<div class="area-picker">
+<label for="report-view">Report type</label>
+<select id="report-view" aria-controls="report-text">
+<option value="summary">Status summary</option>
+<option value="tasks">Open tasks only</option>
+</select>
+</div>
 <p class="audit-note" id="report-status" role="status"></p>
 <textarea id="report-text" readonly aria-label="Audit status in Markdown" aria-describedby="report-help"></textarea>
 <div class="actions">

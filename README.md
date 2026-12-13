@@ -316,6 +316,21 @@ Choose **All areas** for a breakdown of open topics and totals by selected platf
 
 Choose **Copy report** or **Download report (.md)** to share the Markdown. To resume your work later, save a separate copy with **Download audit CSV**. Sharing a report leaves unsaved marks in the page.
 
+### Turn open checks into a task list
+
+To paste unfinished work into an issue, choose **Open tasks only** under **Report type**. Each Markdown checkbox includes the platform, any guidance warning, the area, the current mark and the full check. For example, if you select **Billing** and only Hosting needs an answer, you get one task.
+
+> - [ ] **Hosting (Unverified guidance) — Billing** (Follow up) Record who controls billing, payment method, renewal, and subscriptions.
+
+The list includes **Pending** and **Follow up** checks for the platforms and area you select. When none remain, the builder disables copying and downloading until you change the selection or switch back to **Status summary**. Checking a box in another app leaves the audit unchanged.
+
+```sh
+node dist/cli.js status --current march.csv --tasks
+node dist/cli.js status --current march.csv --tasks --area billing --platforms ga4,hosting --format json
+```
+
+JSON includes `open` and a `tasks` array with each check’s platform, area, instructions (`check`), status and `unverified` flag. An empty selection of tasks produces an empty array. Add `--fail-on-open` to exit with code 1 when tasks remain.
+
 ### From a saved audit
 
 Run `status` on a downloaded platform CSV to prepare for a review meeting. The Markdown report lists **Follow up** and **Pending** areas for each platform and counts **Reviewed** and **N/A** separately. It includes platforms with no open checks and keeps unverified guidance warnings visible.

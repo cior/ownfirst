@@ -457,6 +457,23 @@ node dist/cli.js status --current march.csv --tasks --area billing --task-status
 
 When no tasks match, the CLI prints just the column headings and the builder disables the download. To resume a review, save a separate copy with **Download audit CSV**. The builder cannot restore marks from a task list.
 
+#### Bring completed tasks back from a spreadsheet
+
+Start with **Download tasks (.csv)** or the output of `status --tasks --format csv`. Check that the file belongs to this client because it omits names.
+
+1. Add a sixth column named `Done` after `Warning`. Enter `x` or `X` for each completed task. Leave other cells in that column blank.
+2. Keep the five original columns unchanged, including `Status`. You can sort rows or remove tasks you want to leave alone. Save as comma-separated UTF-8 CSV, up to 128 KB.
+3. In **Open tasks only**, expand **Review open tasks** and **Import completed tasks from CSV**. Choose the file, review the new selection and choose **Mark selected as Reviewed**. Use **Undo task review** to reverse the batch.
+
+On the command line, preview the changes first. Add `--out` to write the full updated audit to a new file.
+
+```sh
+node dist/cli.js complete --current march.csv --from-csv returned.csv --area billing
+node dist/cli.js complete --current march.csv --from-csv returned.csv --area billing --out updated.csv
+```
+
+Every row must match an open task under the current filters, even when `Done` is blank. For example, if a task moved from **Pending** to **Follow up** after export, the import stops. A duplicate row, an invalid mark or a file with no completed tasks also leaves your selection and audit unchanged.
+
 ### From a saved audit
 
 Run `status` on a downloaded platform CSV to prepare for a review meeting. The Markdown report lists **Follow up** and **Pending** areas for each platform and counts **Reviewed** and **N/A** separately. It includes platforms with no open checks and keeps unverified guidance warnings visible.

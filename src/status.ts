@@ -1,4 +1,4 @@
-import { type AuditRow, csvCell, markdownEscape } from './core.js';
+import { type AuditRow, csvCell, markdownEscape, readCsv } from './core.js';
 import { platformLabel } from './snapshot.js';
 
 interface PlatformStatus {
@@ -32,6 +32,34 @@ export function checkedTasks(report: ReturnType<typeof statusReport>, markdown: 
   return checked;
 }
 
+// Match the exported cells, including spreadsheet escaping and the original status.
+export function checkedCsvTasks(report: ReturnType<typeof statusReport>, csv: string) {
+  const {tasks, text} = report;
+  if (!tasks?.length) throw new Error('No open tasks match these filters.');
+  const [columns, ...expected] = readCsv(text);
+  const hint = 'Use a task CSV with a sixth column named Done.';
+  let records: string[][];
+  try {
+    records = readCsv(csv, 6);
+  } catch {
+    throw new Error(hint);
+  }
+  if (JSON.stringify(records.shift()) !== JSON.stringify([...columns!, 'Done'])) throw new Error(hint);
+  const remaining = new Map(expected.map((cells, index) => [JSON.stringify(cells), tasks[index]!]));
+  const checked = new Set<AuditRow>();
+  for (const [index, cells] of records.entries()) {
+    const done = cells.pop();
+    const key = JSON.stringify(cells);
+    const task = remaining.get(key);
+    if (!task) throw new Error(`Row ${index + 2} is repeated or doesn’t match this report. Check the filters and original cells.`);
+    remaining.delete(key);
+    if (done === 'x' || done === 'X') checked.add(task);
+    else if (done !== '') throw new Error(`Row ${index + 2} needs an x or a blank in Done.`);
+  }
+  if (!checked.size) throw new Error('No tasks marked x in Done.');
+  return checked;
+}
+
 // Callers select whole platforms before we narrow the report to an area.
 export function statusReport(
   audit: AuditRow[], format: 'md' | 'json' | 'csv', areaFilter = '', partial = false,
@@ -54,7 +82,7 @@ export function statusReport(
     const open = tasks.length;
     if (format === 'csv') {
       // Keep a distinct header even when every check in the saved audit is open.
-      return {open, text: spreadsheet([
+      return {open, tasks, text: spreadsheet([
         ['Task', 'Platform', 'Area', 'Status', 'Warning'],
         ...tasks.map(row => [row.check, row.platform, row.area, row.status, row.unverified ? 'Unverified guidance' : ''])
       ])};

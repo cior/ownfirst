@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { loadPlatforms,platformAudit,guide,audit,auditCsv,html,checkLinks,clientMessage,selectFollowUps,followUpQuestions,auditItems,planRecheck } from './core.js';
 import { platformLabel, readAuditFile, readSmallFile, selectAuditRows, writeAuditFile } from './snapshot.js';
-import { checkedTasks, statusReport } from './status.js';
+import { checkedCsvTasks, checkedTasks, statusReport } from './status.js';
 import { compareAudits } from './compare.js';
 import { mergeAudits } from './merge.js';
 import { buildUi } from './ui.js';
@@ -15,8 +15,8 @@ ownfirst ui --out FILE
 ownfirst audit [--platforms ga4,gtm] --format md|json|csv
 ownfirst status --current FILE [--platforms ga4,gtm] [--area AREA] [--tasks | --matrix] [--format md|json|csv] [--fail-on-open]
   With --tasks, use --task-status pending|follow-up to list one mark. CSV status reports require --matrix or --tasks.
-ownfirst complete --current FILE --from FILE [--platforms ga4,gtm] [--area AREA] [--task-status pending|follow-up] [--out FILE]
-  Preview checked Markdown tasks as Reviewed. Use --out to save a new full audit CSV.
+ownfirst complete --current FILE (--from FILE | --from-csv FILE) [--platforms ga4,gtm] [--area AREA] [--task-status pending|follow-up] [--out FILE]
+  Preview checked Markdown tasks or task CSV rows with x in a sixth column named Done. Use --out to save a new full audit CSV.
 ownfirst recheck --current FILE [--platforms ga4,gtm] [--area AREA] [--include-na] [--out FILE]
 ownfirst questions --current FILE [--since FILE | --reminders FILE] [--platforms ga4,gtm] [--area ${auditItems.map(item => item.area.toLowerCase()).join('|')}]
 ownfirst compare --earlier FILE --current FILE [--platforms ga4,gtm] [--area AREA] [--format md|json|csv] [${comparisonFlags.join(' | ')}]
@@ -47,7 +47,7 @@ async function main(args:string[]):Promise<number>{
    ui: ['--out'],
    audit: ['--format', '--platforms'],
    status: ['--current', '--platforms', '--area', '--tasks', '--task-status', '--matrix', '--format', '--fail-on-open'],
-   complete: ['--current', '--from', '--platforms', '--area', '--task-status', '--out'],
+   complete: ['--current', '--from', '--from-csv', '--platforms', '--area', '--task-status', '--out'],
    recheck: ['--current', '--platforms', '--area', '--include-na', '--out'],
    questions: ['--current', '--since', '--reminders', '--platforms', '--area'],
    compare: ['--earlier', '--current', '--platforms', '--area', '--format', ...comparisonFlags],
@@ -84,7 +84,8 @@ async function main(args:string[]):Promise<number>{
    const rows = readAuditFile(requireString('--current'), 'current', ps.flatMap(platformAudit));
    const selected = '--platforms' in flags ? selectAuditRows(rows, selectPlatforms().map(p => p.name)) : rows;
    if (command === 'status' || command === 'complete') {
-     const format = flags['--format'] ?? 'md';
+     const fromCsv = '--from-csv' in flags;
+     const format = fromCsv ? 'csv' : flags['--format'] ?? 'md';
      if (format !== 'md' && format !== 'json' && format !== 'csv') throw new Error('status format must be md, json, or csv');
      if (flags['--tasks'] && flags['--matrix']) throw new Error('Choose either --tasks or --matrix');
      const view = flags['--matrix'] ? 'matrix' : flags['--tasks'] || command === 'complete' ? 'tasks' : 'summary';
@@ -94,7 +95,10 @@ async function main(args:string[]):Promise<number>{
      const taskStatus = mark === 'pending' ? 'Pending' : mark === 'follow-up' ? 'Follow up' : '';
      const report = statusReport(selected, format, area, selected.length < rows.length, view, taskStatus);
      if (command === 'complete') {
-       const checked = checkedTasks(report, readSmallFile(requireString('--from'), 'Markdown task'));
+       if (fromCsv === ('--from' in flags)) throw new Error('Choose either --from or --from-csv');
+       const checked = fromCsv
+         ? checkedCsvTasks(report, readSmallFile(requireString('--from-csv'), 'task CSV'))
+         : checkedTasks(report, readSmallFile(requireString('--from'), 'Markdown task'));
        const changes = rows.filter(row => checked.has(row)).map(row =>
          `- ${platformLabel(row)} — ${row.area}: ${row.status} → Reviewed`);
        const output = '--out' in flags ? requireString('--out') : undefined;

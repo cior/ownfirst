@@ -839,7 +839,7 @@ async function restoreFixture(t, platforms) {
   const base = text => chooseFile(get('#base-file'), text, 'original.csv');
   const returned = text => chooseFile(get('#assignment-file'), text);
   const sent = text => chooseFile(get('#sent-file'), text, 'sent.csv');
-  return {window, get, restore, compare, merge, base, returned, sent, values};
+  return {window, get, restore, compare, merge, base, returned, sent, values, chooseFile};
 }
 
 test('resume detects platforms from a sorted CSV and rebuilds the guide, marks and questions', async t => {
@@ -3263,7 +3263,7 @@ test('reviewing selected tasks updates only matching audit rows and undoes mixed
   change(get('#report-area'), 'Billing');
   assert.ok(!panel.hidden);
   panel.open = true;
-  const boxes = [...panel.querySelectorAll('input')];
+  const boxes = [...panel.querySelectorAll('input[type=checkbox]')];
   assert.equal(boxes.length, 2);
   assert.match(boxes[0].parentElement.textContent, /Analytics 4 — Billing \(Pending\)/);
   assert.match(boxes[1].parentElement.textContent, /Hosting \(Unverified guidance\) — Billing \(Follow up\).*Record who controls billing/);
@@ -3349,8 +3349,67 @@ test('complete accepts task lines and filtered reports while rejecting stale or 
   assert.equal(fs.readFileSync(output, 'utf8'), marked('Reviewed', 'Follow up'));
 });
 
+test('complete previews and saves only matching Done rows from a sorted spreadsheet', t => {
+  const {current, output, marked} = mergeFiles(t);
+  const file = path.join(path.dirname(current), 'returned.csv');
+  const original = marked('N/A', 'Follow up', 'Reviewed');
+  fs.writeFileSync(current, original);
+  const filters = ['--area', 'billing'];
+  const report = run('status', '--current', current, '--tasks', '--format', 'csv', ...filters);
+  assert.equal(report.status, 0, report.stderr);
+  const [header, analytics, hosting] = report.stdout.trimEnd().split('\r\n');
+  const csv = '\uFEFF' + [header + ',Done', hosting + ',', analytics + ',"X"'].join('\n');
+  fs.writeFileSync(file, csv);
+  const args = ['complete', '--current', current, '--from-csv', file, ...filters];
+  const preview = run(...args);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Preview only[\s\S]*Checks moving to Reviewed: 1\n- Google Analytics 4 — Billing: Follow up → Reviewed/);
+  assert.doesNotMatch(preview.stdout, /Hosting|returned\.csv/);
+  assert.ok(!fs.existsSync(output));
+  const save = run(...args, '--out', output);
+  assert.equal(save.status, 0, save.stderr);
+  assert.equal(fs.readFileSync(output, 'utf8'), marked('N/A', 'Reviewed', 'Reviewed'));
+  assert.equal(run(...args, '--out', current).status, 2);
+  assert.equal(fs.readFileSync(current, 'utf8'), original);
+  assert.equal(fs.readFileSync(file, 'utf8'), csv);
+});
+
+test('complete rejects the whole task CSV for stale, duplicate, malformed or excluded rows', t => {
+  const {current, output, marked} = mergeFiles(t);
+  const file = path.join(path.dirname(current), 'returned.csv');
+  fs.writeFileSync(current, marked('Follow up'));
+  const report = run('status', '--current', current, '--tasks', '--format', 'csv');
+  const [header, first, , , , , , hosting] = report.stdout.split('\r\n');
+  const subset = header + ',Done\r\n' + first + ',x\r\n';
+  const args = ['complete', '--current', current, '--from-csv', file];
+  const reject = (csv, ...extra) => {
+    fs.writeFileSync(file, csv);
+    const result = run(...args, '--out', output, ...extra);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /DemoCell|returned\.csv/);
+    assert.ok(!fs.existsSync(output));
+    return result.stderr;
+  };
+  for (const row of [first, hosting.replace('Pending', 'Follow up'), hosting.replace('Unverified guidance', ''),
+    hosting.replace('Hosting', 'DemoCell')]) {
+    assert.match(reject(subset + row + ','), /Row 3/);
+  }
+  assert.match(reject(subset + hosting + ',yes'), /Row 3/);
+  assert.match(reject(subset + hosting + ',', '--task-status', 'follow-up'), /Row 3/);
+  assert.match(reject(subset, '--platforms', 'hosting'), /Row 2/);
+  assert.match(reject(subset, '--from', file), /either/);
+  assert.match(reject(subset.replace(',x', ',')), /No tasks marked/);
+  for (const csv of [report.stdout, marked(), subset.replace('Done', 'Extra'), subset + hosting + ',x,extra']) {
+    assert.match(reject(csv), /sixth column/);
+  }
+  assert.match(reject('x'.repeat(128 * 1024 + 1)), /128 KB/);
+  fs.writeFileSync(file, subset);
+  assert.equal(run(...args, '--task-status', 'follow-up').status, 0);
+});
+
 async function taskPasteFixture(t) {
-  const {window, get, values, restore} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
+  const {window, get, values, restore, chooseFile} = await restoreFixture(t, loadPlatforms().filter(p => ['ga4', 'hosting'].includes(p.id)));
   const change = (selector, value) => {
     get(selector).value = value;
     get(selector).dispatchEvent(new window.Event('change', {bubbles: true}));
@@ -3367,8 +3426,48 @@ async function taskPasteFixture(t) {
   get('#report').open = true;
   change('#report-view', 'tasks');
   get('#task-review').open = true;
-  return {window, get, values, restore, change, paste, selected};
+  return {window, get, values, restore, change, paste, selected, chooseFile};
 }
+
+test('offline CSV completion previews visible tasks, ignores superseded reads and supports undo', async t => {
+  const {window, get, values, change, selected, chooseFile} = await taskPasteFixture(t);
+  change('#report-area', 'Billing');
+  const before = values();
+  const csv = await downloadAudit(window, get, '#download-report-csv', 'ownfirst-tasks-billing.csv');
+  const [header, analytics, hosting] = csv.split('\r\n');
+  const done = [header + ',Done', hosting + ',x', analytics + ',X'].join('\r\n');
+  const load = text => chooseFile(get('#task-file'), text);
+  const status = get('#task-paste-status');
+  get('#task-import').open = true;
+  let opened = false;
+  get('#task-file').click = () => { opened = true; };
+  get('#choose-task-csv').click();
+  assert.ok(opened);
+  get('#task-list input').click();
+  for (const invalid of [csv, done.replace('Unverified guidance', ''), 'x'.repeat(128 * 1024 + 1)]) {
+    await load(invalid);
+    assert.match(status.textContent, /Selection unchanged/);
+    assert.deepEqual(selected(), [1]);
+  }
+  const pending = load(done);
+  get('#task-list input').click();
+  await pending;
+  assert.deepEqual(selected(), []);
+  const outdated = load(done);
+  change('#report-area', '');
+  await outdated;
+  assert.deepEqual(selected(), []);
+  change('#report-area', 'Billing');
+  await load(done);
+  assert.match(status.textContent, /Selected 2 tasks/);
+  assert.deepEqual(selected(), [1, 7]);
+  assert.deepEqual(values(), before);
+  assert.ok(!warnsOnExit(window));
+  get('#review-tasks').click();
+  assert.equal(values().filter(mark => mark === 'Reviewed').length, 2);
+  get('#undo-audit').click();
+  assert.deepEqual(values(), before);
+});
 
 test('checked Markdown from a reordered CLI report previews visible tasks before one undoable edit', async t => {
   const {window, get, values, restore, change, paste, selected} = await taskPasteFixture(t);
@@ -3458,7 +3557,7 @@ test('task review drops stale selections across report filters, audit edits and 
   get('#task-list input').click();
   apply.click();
   assert.deepEqual(values(), ['Follow up', ...Array(5).fill('Pending'), 'Reviewed', ...Array(5).fill('Pending')]);
-  assert.equal(panel.querySelectorAll('input').length, 5);
+  assert.equal(panel.querySelectorAll('input[type=checkbox]').length, 5);
   assert.equal(window.document.activeElement, panel.querySelector('summary'));
   assert.ok(apply.disabled && !get('#download-report-csv').disabled);
   assert.doesNotMatch(get('#report-text').value, /Ownership|Analytics/);

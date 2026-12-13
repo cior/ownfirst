@@ -43,6 +43,8 @@
   const taskStatus = document.getElementById('task-status');
   const taskReview = document.getElementById('task-review');
   const taskPaste = document.getElementById('task-paste');
+  const taskImport = document.getElementById('task-import');
+  const taskFile = document.getElementById('task-file');
   const taskMarkdown = document.getElementById('task-markdown');
   const taskPasteStatus = document.getElementById('task-paste-status');
   const taskList = document.getElementById('task-list');
@@ -237,7 +239,10 @@
     region.append(table);
   }
 
+  // A pending file must never overwrite a newer selection, paste or report.
+  let taskReader;
   function updateTaskSelection() {
+    taskReader = undefined;
     taskPasteStatus.textContent = '';
     const count = taskList.querySelectorAll('input:checked').length;
     reviewTasks.disabled = !count;
@@ -247,6 +252,7 @@
   function showTaskReview(tasks = []) {
     taskMarkdown.value = '';
     taskPaste.open = false;
+    taskImport.open = false;
     taskReview.hidden = !tasks.length;
     if (taskReview.hidden) taskReview.open = false;
     // Rebuild the choices when the report or audit changes so hidden checks cannot stay selected.
@@ -267,13 +273,14 @@
   }
 
   taskList.addEventListener('change', updateTaskSelection);
-  taskMarkdown.addEventListener('input', () => { taskPasteStatus.textContent = ''; });
-  document.getElementById('select-completed').addEventListener('click', () => {
-    const report = selectedReport('md');
-    if (!report?.taskLines) return;
+  taskMarkdown.addEventListener('input', updateTaskSelection);
+  function previewTasks(format, text) {
+    taskReader = undefined;
+    const report = selectedReport(format);
+    if (!report?.tasks) return;
     let checked;
     try {
-      checked = checkedTasks(report, taskMarkdown.value);
+      checked = format === 'csv' ? checkedCsvTasks(report, text) : checkedTasks(report, text);
     } catch (error) {
       taskPasteStatus.textContent = error.message + ' Selection unchanged.';
       return;
@@ -281,9 +288,37 @@
     taskList.querySelectorAll('input').forEach((box, index) => { box.checked = checked.has(report.tasks[index]); });
     updateTaskSelection();
     taskPasteStatus.textContent = `Selected ${checked.size} ${checked.size === 1 ? 'task' : 'tasks'}. Review the selection before applying it.`;
-    taskMarkdown.value = '';
-    taskPaste.open = false;
+    if (format === 'md') {
+      taskMarkdown.value = '';
+      taskPaste.open = false;
+    } else {
+      taskImport.open = false;
+    }
     taskList.querySelector('input:checked').focus();
+  }
+  document.getElementById('select-completed').addEventListener('click', () => {
+    previewTasks('md', taskMarkdown.value);
+  });
+  document.getElementById('choose-task-csv').addEventListener('click', () => taskFile.click());
+  taskFile.addEventListener('change', () => {
+    const file = taskFile.files[0];
+    if (!file) return;
+    taskFile.value = '';
+    taskReader = undefined;
+    if (file.size > 128 * 1024) {
+      taskPasteStatus.textContent = 'Choose a task CSV of 128 KB or less. Selection unchanged.';
+      return;
+    }
+    const reader = new FileReader();
+    taskReader = reader;
+    taskPasteStatus.textContent = 'Reading task CSV…';
+    reader.onerror = () => {
+      if (reader === taskReader) taskPasteStatus.textContent = 'Could not read this file. Selection unchanged.';
+    };
+    reader.onload = () => {
+      if (reader === taskReader) previewTasks('csv', reader.result);
+    };
+    reader.readAsText(file);
   });
   reviewTasks.addEventListener('click', () => {
     const selected = new Set(Array.from(taskList.querySelectorAll('input:checked'), box => Number(box.value)));

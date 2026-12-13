@@ -116,15 +116,15 @@ export function auditCsv(rows: AuditRow[]): string {
 }
 
 // Accept quoted and unquoted cells, including doubled quotes and commas in checks.
-export function readCsv(text: string): string[][] {
+export function readCsv(text: string, columns: 5 | 6 = 5): string[][] {
   const csv = text.replace(/^\uFEFF/, '');
   const cell = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r?\n|$)/y;
   const records = [];
   while (cell.lastIndex < csv.length) {
     const record = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < columns; i++) {
       const match = cell.exec(csv);
-      if (!match || (match[3] === ',') !== (i < 4)) throw new Error('Invalid CSV');
+      if (!match || (match[3] === ',') !== (i < columns - 1)) throw new Error('Invalid CSV');
       record.push(match[1] === undefined ? match[2]! : match[1].replace(/""/g, '"'));
     }
     records.push(record);
